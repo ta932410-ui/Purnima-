@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "PURNIMA: The Curse of the Blood Moon",
+  "description": "A 3D survival horror adventure game set in a cursed forest, haunted mansion, abandoned hospital, and ancient ritual chamber under the Blood Moon.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
