@@ -42,6 +42,50 @@ body,
   box-shadow: 0 18px 45px rgba(0, 0, 0, 0.7), 0 0 24px var(--purnima-glow);
 }
 
+.purnima-hud-glass {
+  background: linear-gradient(180deg, rgba(18, 9, 13, 0.84) 0%, rgba(8, 4, 7, 0.78) 100%);
+  border: 1px solid var(--purnima-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 10px 28px rgba(0, 0, 0, 0.68),
+    0 0 16px var(--purnima-glow);
+}
+
+.purnima-hud-btn {
+  background: linear-gradient(180deg, rgba(22, 11, 16, 0.86) 0%, rgba(10, 5, 8, 0.8) 100%);
+  border: 1px solid var(--purnima-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 4px 14px rgba(0, 0, 0, 0.6);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.purnima-hud-btn:hover {
+  border-color: var(--purnima-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 14px var(--purnima-glow);
+}
+
+.purnima-hud-btn:active {
+  transform: scale(0.94);
+}
+
+@keyframes dialogueRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.purnima-dialogue-enter {
+  animation: dialogueRise 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .purnima-btn-primary {
   background: linear-gradient(180deg, var(--purnima-accent) 0%, var(--purnima-accent-soft) 100%);
   border: 1px solid rgba(255, 255, 255, 0.22);

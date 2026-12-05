@@ -7,6 +7,7 @@ import { HORROR_THEMES } from './data/themes';
 import { atlasManager } from './game/assets/atlasManager';
 import { soundEngine } from './game/audio/soundEngine';
 import {
+  STARTER_GHOST_TOOLS,
   createNewSaveState,
   loadSaveState,
   loadSettings,
@@ -15,6 +16,7 @@ import {
 } from './game/save/storage';
 import { PurnimaEngine } from './game/three/PurnimaEngine';
 import {
+  CapturedGhostRecord,
   ChapterId,
   CharacterId,
   Difficulty,
@@ -47,6 +49,19 @@ const INITIAL_HUD: HudSnapshot = {
   objectives: [],
   dangerLevel: 0,
   equippedWeaponName: 'Hunter’s Iron Knife',
+  equippedWeaponDurability: 100,
+  activeTool: 'emf_reader',
+  unlockedTools: [...STARTER_GHOST_TOOLS],
+  toolEnergy: 100,
+  emfLevel: 1,
+  detectorBearing: null,
+  detectorDist: null,
+  trapDeployed: false,
+  trapReadyToCapture: false,
+  sealActive: false,
+  amuletActive: false,
+  uvActive: false,
+  scannedGhost: null,
   playerX: 0,
   playerZ: 22,
   damageFlash: 0,
@@ -218,6 +233,40 @@ export default function App() {
             return next;
           });
         },
+        onGhostCaptured: (record: CapturedGhostRecord) => {
+          setSaveState((prev) => {
+            const base = prev ?? createNewSaveState(chapterRef.current.id, selectedCharacter, selectedDifficulty);
+            const alreadyCaptured = base.capturedGhosts.some((g) => g.type === record.type);
+            const nextCaptured = alreadyCaptured
+              ? base.capturedGhosts.map((g) => (g.type === record.type ? record : g))
+              : [...base.capturedGhosts, record];
+            const next: SaveState = {
+              ...base,
+              capturedGhosts: nextCaptured,
+              xp: base.xp + 120,
+              ghostCoins: base.ghostCoins + 45,
+              soulGems: base.soulGems + 25,
+              score: base.score + 350,
+            };
+            writeSaveState(next);
+            return next;
+          });
+          showToast(`Captured ${record.name}! (+120 XP, +45 Ghost Coins)`);
+        },
+        onEvidenceDiscovered: (label: string) => {
+          setSaveState((prev) => {
+            const base = prev ?? createNewSaveState(chapterRef.current.id, selectedCharacter, selectedDifficulty);
+            const next: SaveState = {
+              ...base,
+              xp: base.xp + 35,
+              ghostCoins: base.ghostCoins + 15,
+              score: base.score + 75,
+            };
+            writeSaveState(next);
+            return next;
+          });
+          showToast(`Evidence Discovered: ${label} (+35 XP)`);
+        },
         onShowToast: showToast,
       },
       settings,
@@ -291,6 +340,7 @@ export default function App() {
             damage: equipped.damage ?? 28,
             range: equipped.range ?? 2.6,
           },
+          activeSave.unlockedTools,
         );
 
         setActiveDocument(null);
@@ -338,7 +388,13 @@ export default function App() {
 
   const handleNavigate = (next: ScreenState) => {
     soundEngine.init();
-    if (next === 'settings' || next === 'shop' || next === 'credits' || next === 'asset_audit') {
+    if (
+      next === 'settings' ||
+      next === 'shop' ||
+      next === 'credits' ||
+      next === 'asset_audit' ||
+      next === 'ghost_collection'
+    ) {
       setReturnScreen(screen === 'playing' ? 'playing' : 'menu');
     }
     setScreen(next);
@@ -483,6 +539,10 @@ export default function App() {
           onInteract={() => engineRef.current?.triggerInteract()}
           onFlashlight={() => engineRef.current?.toggleFlashlight()}
           onAttack={() => engineRef.current?.triggerAttack()}
+          onSelectTool={(tool) => engineRef.current?.selectTool(tool)}
+          onUseTool={() => engineRef.current?.useActiveTool()}
+          onDeployTrap={() => engineRef.current?.deploySpiritTrap()}
+          onTriggerCapture={() => engineRef.current?.triggerGhostCapture()}
           onPause={() => setScreen('paused')}
           onOpenInventory={() => {
             setReturnScreen('playing');
@@ -495,6 +555,10 @@ export default function App() {
           onOpenSettings={() => {
             setReturnScreen('playing');
             setScreen('settings');
+          }}
+          onOpenGhostGallery={() => {
+            setReturnScreen('playing');
+            setScreen('ghost_collection');
           }}
           onToggleMute={() => {
             const next = !muted;

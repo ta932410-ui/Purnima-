@@ -1,7 +1,18 @@
-import { ChapterId, GameSettings, InventoryItem, SaveState } from '../../types/game';
+import { ChapterId, GameSettings, GhostToolId, InventoryItem, SaveState } from '../../types/game';
 
 const SETTINGS_KEY = 'purnima_settings_v1';
 const SAVE_KEY = 'purnima_save_v1';
+
+export const STARTER_GHOST_TOOLS: GhostToolId[] = [
+  'emf_reader',
+  'ghost_detector',
+  'uv_flashlight',
+  'energy_blaster',
+  'holy_seal',
+  'spirit_trap',
+  'protective_amulet',
+  'capture_orb',
+];
 
 export const DEFAULT_SETTINGS: GameSettings = {
   themeId: 'blood_moon',
@@ -24,6 +35,22 @@ export function createInitialInventory(startingWeaponId: string): InventoryItem[
       description: 'Essential beam to pierce the Blood Moon fog. Toggle with F or HUD button.',
       quantity: 1,
       iconKey: 'item_lantern',
+    },
+    {
+      id: 'spirit_trap_unit',
+      name: 'Spirit Trap & Capture Orb',
+      category: 'relic',
+      description: 'Deploys containment zone to capture weakened ghosts into the Capture Orb.',
+      quantity: 1,
+      iconKey: 'vfx_portal_blue',
+    },
+    {
+      id: 'protective_amulet',
+      name: 'Protective Amulet',
+      category: 'relic',
+      description: 'Consecrated ward reducing supernatural health & sanity damage by 40%.',
+      quantity: 1,
+      iconKey: 'item_gem_purple',
     },
     {
       id: 'first_aid',
@@ -113,7 +140,7 @@ export function createNewSaveState(
           : 'iron_knife';
 
   return {
-    version: 1,
+    version: 2,
     currentChapter: chapter,
     unlockedChapter: chapter,
     selectedCharacter: character,
@@ -123,7 +150,11 @@ export function createNewSaveState(
     sanity: character === 'elder' ? 135 : character === 'mira' ? 120 : 100,
     battery: 100,
     soulGems: 50,
+    ghostCoins: 100,
+    xp: 0,
     score: 0,
+    unlockedTools: [...STARTER_GHOST_TOOLS],
+    capturedGhosts: [],
     inventory: createInitialInventory(startWeapon),
     discoveredDocs: [],
     completedChapters: [],
@@ -155,9 +186,16 @@ export function loadSaveState(): SaveState | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as SaveState;
+    const parsed = JSON.parse(raw) as Partial<SaveState>;
     if (!parsed || typeof parsed.currentChapter !== 'number') return null;
-    return parsed;
+    return {
+      ...createNewSaveState(parsed.currentChapter, parsed.selectedCharacter, parsed.difficulty),
+      ...parsed,
+      unlockedTools: parsed.unlockedTools?.length ? parsed.unlockedTools : [...STARTER_GHOST_TOOLS],
+      capturedGhosts: Array.isArray(parsed.capturedGhosts) ? parsed.capturedGhosts : [],
+      ghostCoins: typeof parsed.ghostCoins === 'number' ? parsed.ghostCoins : 100,
+      xp: typeof parsed.xp === 'number' ? parsed.xp : 0,
+    };
   } catch {
     return null;
   }

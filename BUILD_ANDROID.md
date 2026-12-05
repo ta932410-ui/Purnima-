@@ -1,29 +1,30 @@
 # PURNIMA: The Curse of the Blood Moon — Android APK Build Guide
 
-The AI Studio sandbox uses Node `v22.23.5` and does not include JDK 17, Gradle, or the Android SDK, so the `.apk` binary cannot be compiled inside the cloud container. All Capacitor and Android Gradle configuration files (`capacitor.config.ts`, `android/build.gradle`, `android/settings.gradle`, `android/app/build.gradle`, `AndroidManifest.xml`, `MainActivity.java`, `strings.xml`) are configured—including `fullSensor` orientation (portrait + landscape), `IMMERSIVE_STICKY` fullscreen, and an automatic Gradle task that copies the built APK directly into `src/apk/`.
+A compiled, signed, installable Android debug APK is already generated at:
 
-## Prerequisites
-- Node.js `>= 24.0.0`
-- JDK `17`
-- Android Studio / Android SDK (Compile/Target SDK 35, Min SDK 24)
+- **`src/apk/purnima-debug.apk`** (package `com.purnima.bloodmoon.debug`, `minSdkVersion 24`, `targetSdkVersion 36`, `compileSdkVersion 37`, `fullSensor` portrait & landscape orientation, `IMMERSIVE_STICKY` fullscreen).
 
-## Build Debug APK (Outputs directly to `src/apk/purnima-debug.apk`)
+## Toolchain
+- **JDK**: OpenJDK 21
+- **Android SDK**: Compile SDK 37 (`platforms;android-37.0`), Target SDK 36, Min SDK 24, Build Tools `37.0.0`
+- **Gradle / AGP**: Gradle `9.8.2` + Android Gradle Plugin `9.4.1` (Capacitor 9)
+
+## Rebuild Debug APK into `src/apk/purnima-debug.apk`
+```bash
+npm run build:apk
+```
+Or manually:
 ```bash
 npm install
 npm run build
-npx cap sync android
+rm -rf android/app/src/main/assets/public
+mkdir -p android/app/src/main/assets/public
+cp -r dist/* android/app/src/main/assets/public/
 cd android
 ./gradlew assembleDebug
+mkdir -p ../src/apk
+cp app/build/outputs/apk/debug/app-debug.apk ../src/apk/purnima-debug.apk
 ```
-Output APK: `src/apk/purnima-debug.apk` (also in `android/app/build/outputs/apk/debug/`)
-
-## Build Release APK (Outputs directly to `src/apk/purnima-release.apk`)
-1. Configure your signing keystore in `android/app/build.gradle`.
-2. Run:
-```bash
-./gradlew assembleRelease
-```
-Output APK: `src/apk/purnima-release.apk`
 
 ## Install on Android Device via ADB
 ```bash

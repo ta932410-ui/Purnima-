@@ -1,0 +1,16 @@
+{
+  "appId": "com.purnima.bloodmoon",
+  "appName": "Purnima: The Curse of the Blood Moon",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#080406"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "backgroundColor": "#080406",
+      "showSpinner": false
+    }
+  }
+}

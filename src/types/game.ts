@@ -91,12 +91,43 @@ export type EnemyType =
   | 'hospital_creature'
   | 'cemetery_guardian';
 
+export type GhostToolId =
+  | 'emf_reader'
+  | 'ghost_detector'
+  | 'uv_flashlight'
+  | 'energy_blaster'
+  | 'holy_seal'
+  | 'spirit_trap'
+  | 'protective_amulet'
+  | 'capture_orb';
+
+export type GhostWeakness = 'uv_light' | 'holy_seal' | 'energy_blaster' | 'emf_disrupt';
+export type GhostDifficultyLevel = 1 | 2 | 3 | 4 | 5;
+
+export interface CapturedGhostRecord {
+  id: string;
+  type: EnemyType;
+  name: string;
+  title: string;
+  difficultyLevel: GhostDifficultyLevel;
+  capturedAt: string;
+  locationName: string;
+  evidenceDiscovered: string[];
+  specialAbilities: string[];
+  weakness: GhostWeakness;
+}
+
 export interface EnemyDefinition {
   type: EnemyType;
   name: string;
   title: string;
   description: string;
   health: number;
+  maxSpiritEnergy: number;
+  difficultyLevel: GhostDifficultyLevel;
+  weakness: GhostWeakness;
+  evidenceTypes: string[];
+  specialAbilities: string[];
   speed: number;
   chaseSpeed: number;
   damage: number;
@@ -199,6 +230,7 @@ export type ScreenState =
   | 'shop'
   | 'objectives'
   | 'settings'
+  | 'ghost_collection'
   | 'gameover'
   | 'victory'
   | 'credits'
@@ -229,13 +261,28 @@ export interface SaveState {
   sanity: number;
   battery: number;
   soulGems: number;
+  ghostCoins: number;
+  xp: number;
   score: number;
+  unlockedTools: GhostToolId[];
+  capturedGhosts: CapturedGhostRecord[];
   inventory: InventoryItem[];
   discoveredDocs: string[];
   completedChapters: ChapterId[];
   unlockedEndings: EndingId[];
   checkpointPos: { x: number; z: number } | null;
   timestamp: number;
+}
+
+export interface ScannedGhostHud {
+  name: string;
+  difficultyLevel: GhostDifficultyLevel;
+  spiritEnergyPct: number;
+  weaknessLabel: string;
+  evidenceCount: number;
+  cloaked: boolean;
+  sealed: boolean;
+  inTrap: boolean;
 }
 
 export interface HudSnapshot {
@@ -251,10 +298,23 @@ export interface HudSnapshot {
   hiding: boolean;
   nearestPrompt: string | null;
   nearestTargetId: string | null;
-  nearestTargetType: 'collectible' | 'puzzle' | 'door' | 'document' | 'hide' | 'exit' | 'npc' | null;
+  nearestTargetType: 'collectible' | 'puzzle' | 'door' | 'document' | 'hide' | 'exit' | 'npc' | 'evidence' | null;
   objectives: MissionObjective[];
-  dangerLevel: number; // 0..1 proximity to nearest monster
+  dangerLevel: number;
   equippedWeaponName: string;
+  equippedWeaponDurability: number;
+  activeTool: GhostToolId;
+  unlockedTools: GhostToolId[];
+  toolEnergy: number;
+  emfLevel: number;
+  detectorBearing: string | null;
+  detectorDist: number | null;
+  trapDeployed: boolean;
+  trapReadyToCapture: boolean;
+  sealActive: boolean;
+  amuletActive: boolean;
+  uvActive: boolean;
+  scannedGhost: ScannedGhostHud | null;
   playerX: number;
   playerZ: number;
   damageFlash: number;

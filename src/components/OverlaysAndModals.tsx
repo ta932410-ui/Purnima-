@@ -13,6 +13,7 @@ import {
   StoryDocument,
 } from '../types/game';
 import { AtlasSprite } from './AtlasSprite';
+import { GhostGalleryModal } from './GhostGalleryModal';
 
 interface OverlaysProps {
   screen: ScreenState;
@@ -31,6 +32,13 @@ interface OverlaysProps {
   onNextChapter: () => void;
   onQuitToMenu: () => void;
 }
+
+const MODAL_SAFE_STYLE: React.CSSProperties = {
+  paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+  paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+  paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+  paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+};
 
 export const OverlaysAndModals: React.FC<OverlaysProps> = ({
   screen,
@@ -51,38 +59,49 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
 }) => {
   const [settingsTab, setSettingsTab] = useState<'graphics' | 'audio' | 'controls' | 'themes'>('graphics');
 
+  if (screen === 'ghost_collection') {
+    return (
+      <GhostGalleryModal
+        capturedGhosts={saveState.capturedGhosts ?? []}
+        xp={saveState.xp ?? 0}
+        ghostCoins={saveState.ghostCoins ?? 0}
+        onClose={onCloseOverlay}
+      />
+    );
+  }
+
   if (screen === 'inventory') {
     return (
-      <div className="fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-4">
-        <div className="purnima-panel rounded-xl max-w-3xl w-full max-h-[88vh] flex flex-col p-5">
+      <div className="fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-3 sm:p-4 overflow-hidden" style={MODAL_SAFE_STYLE}>
+        <div className="purnima-panel rounded-xl max-w-3xl w-full max-h-[90dvh] flex flex-col p-4 sm:p-5">
           <div className="flex items-center justify-between pb-3 border-b border-white/10">
             <div>
-              <h2 className="font-display text-xl font-bold">Survivor Inventory</h2>
-              <div className="text-xs text-[var(--purnima-muted)] font-mono-num">
-                Soul Gems: {saveState.soulGems} · Score: {saveState.score}
+              <h2 className="font-display text-lg sm:text-xl font-bold">Survivor Inventory & Gear</h2>
+              <div className="text-[11px] sm:text-xs text-[var(--purnima-muted)] font-mono-num">
+                Soul Gems: {saveState.soulGems} · Ghost Coins: {saveState.ghostCoins} · XP: {saveState.xp} · Captured: {saveState.capturedGhosts.length}/12
               </div>
             </div>
-            <button onClick={onCloseOverlay} className="px-4 py-1.5 rounded-lg border border-white/20 text-sm">
+            <button onClick={onCloseOverlay} className="px-4 py-1.5 rounded-lg border border-white/20 text-xs sm:text-sm">
               Resume
             </button>
           </div>
 
-          <div className="overflow-y-auto purnima-scroll mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="overflow-y-auto purnima-scroll mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {saveState.inventory.map((item) => (
               <div
                 key={item.id}
-                className="bg-black/45 border border-white/10 rounded-lg p-3 flex items-center gap-3"
+                className="bg-black/45 border border-white/10 rounded-lg p-2.5 flex items-center gap-3"
               >
                 <AtlasSprite
                   sliceKey={item.iconKey}
                   alt={item.name}
-                  className="w-12 h-12 object-contain shrink-0 bg-black/40 rounded p-1"
+                  className="w-11 h-11 object-contain shrink-0 bg-black/40 rounded p-1"
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold truncate">
+                  <div className="text-xs sm:text-sm font-semibold truncate">
                     {item.name} {item.quantity > 1 ? `×${item.quantity}` : ''}
                   </div>
-                  <div className="text-xs text-[var(--purnima-muted)] line-clamp-2">{item.description}</div>
+                  <div className="text-[11px] text-[var(--purnima-muted)] line-clamp-2">{item.description}</div>
                 </div>
                 {item.category === 'weapon' && (
                   <button
@@ -109,11 +128,11 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
           </div>
 
           {documents.length > 0 && (
-            <div className="mt-4 pt-3 border-t border-white/10">
-              <div className="text-xs font-semibold text-[var(--purnima-accent)] mb-2">
+            <div className="mt-3 pt-3 border-t border-white/10">
+              <div className="text-xs font-semibold text-[var(--purnima-accent)] mb-1.5">
                 Collected Story Documents ({documents.length})
               </div>
-              <div className="flex flex-col gap-2 max-h-32 overflow-y-auto purnima-scroll">
+              <div className="flex flex-col gap-1.5 max-h-28 overflow-y-auto purnima-scroll">
                 {documents.map((d) => (
                   <div key={d.id} className="text-xs bg-black/40 rounded p-2 border border-white/10">
                     <span className="font-semibold text-white">{d.title}</span> — {d.body}
@@ -131,20 +150,20 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
     const shopItems = [
       { id: 'first_aid', name: 'First Aid Kit', desc: 'Restores +40 Health.', cost: 25, iconKey: 'item_medkit' },
       { id: 'sanity_elixir', name: 'Lunar Calm Vial', desc: 'Restores +40 Sanity.', cost: 25, iconKey: 'item_potion_blue' },
-      { id: 'battery_pack', name: 'Flashlight Cell', desc: 'Recharges +50% Battery.', cost: 20, iconKey: 'item_lantern' },
+      { id: 'battery_pack', name: 'Flashlight & Tool Cell', desc: 'Recharges +50% Battery & Tool Energy.', cost: 20, iconKey: 'item_lantern' },
       { id: 'hunter_rifle', name: 'Sanatorium Carbine', desc: 'High-power ranged rifle (62 DMG).', cost: 90, iconKey: 'weapon_rifle' },
     ];
     return (
-      <div className="fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-4">
-        <div className="purnima-panel rounded-xl max-w-2xl w-full p-6">
+      <div className="fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-3 sm:p-4 overflow-hidden" style={MODAL_SAFE_STYLE}>
+        <div className="purnima-panel rounded-xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto purnima-scroll p-4 sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h2 className="font-display text-2xl font-bold">Occult Supply Shop</h2>
+              <h2 className="font-display text-xl sm:text-2xl font-bold">Occult Supply Shop</h2>
               <div className="text-xs text-amber-300 font-mono-num">
-                Available Soul Gems: {saveState.soulGems}
+                Soul Gems: {saveState.soulGems} · Ghost Coins: {saveState.ghostCoins}
               </div>
             </div>
-            <button onClick={onCloseOverlay} className="px-4 py-2 rounded-lg border border-white/20 text-sm">
+            <button onClick={onCloseOverlay} className="px-4 py-1.5 rounded-lg border border-white/20 text-xs sm:text-sm">
               Close
             </button>
           </div>
@@ -152,7 +171,7 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {shopItems.map((si) => (
               <div key={si.id} className="bg-black/45 border border-white/10 rounded-lg p-3 flex items-center gap-3">
-                <AtlasSprite sliceKey={si.iconKey} alt={si.name} className="w-12 h-12 object-contain shrink-0" />
+                <AtlasSprite sliceKey={si.iconKey} alt={si.name} className="w-11 h-11 object-contain shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm">{si.name}</div>
                   <div className="text-xs text-[var(--purnima-muted)]">{si.desc}</div>
@@ -174,15 +193,15 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
 
   if (screen === 'objectives') {
     return (
-      <div className="fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-4">
-        <div className="purnima-panel rounded-xl max-w-lg w-full p-6">
-          <h2 className="font-display text-xl font-bold">{chapter.title}</h2>
+      <div className="fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-3 sm:p-4 overflow-hidden" style={MODAL_SAFE_STYLE}>
+        <div className="purnima-panel rounded-xl max-w-lg w-full max-h-[90dvh] overflow-y-auto purnima-scroll p-4 sm:p-6">
+          <h2 className="font-display text-lg sm:text-xl font-bold">{chapter.title}</h2>
           <p className="text-xs text-[var(--purnima-muted)] mt-1">{chapter.locationName} · {chapter.subtitle}</p>
-          <div className="mt-4 flex flex-col gap-2.5">
+          <div className="mt-3 flex flex-col gap-2">
             {hud.objectives.map((o) => (
               <div
                 key={o.id}
-                className={`p-3 rounded-lg border text-sm flex items-center justify-between ${
+                className={`p-2.5 rounded-lg border text-xs sm:text-sm flex items-center justify-between ${
                   o.completed
                     ? 'border-emerald-700/60 bg-emerald-950/30 text-emerald-200'
                     : 'border-white/10 bg-black/40'
@@ -195,11 +214,11 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
               </div>
             ))}
           </div>
-          <div className="mt-4 text-xs text-amber-300/90 bg-black/40 p-3 rounded border border-amber-500/20">
+          <div className="mt-3 text-xs text-amber-300/90 bg-black/40 p-2.5 rounded border border-amber-500/20">
             Hint: {chapter.completionHint}
           </div>
-          <div className="mt-5 flex justify-end">
-            <button onClick={onCloseOverlay} className="purnima-btn-primary px-5 py-2 rounded-lg text-sm font-semibold">
+          <div className="mt-4 flex justify-end">
+            <button onClick={onCloseOverlay} className="purnima-btn-primary px-5 py-2 rounded-lg text-xs sm:text-sm font-semibold">
               Resume
             </button>
           </div>
@@ -210,21 +229,21 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
 
   if (screen === 'settings') {
     return (
-      <div className="fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-4">
-        <div className="purnima-panel rounded-xl max-w-2xl w-full max-h-[88vh] flex flex-col p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display text-2xl font-bold">Settings</h2>
-            <button onClick={onCloseOverlay} className="purnima-btn-primary px-4 py-1.5 rounded-lg text-sm font-semibold">
+      <div className="fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-3 sm:p-4 overflow-hidden" style={MODAL_SAFE_STYLE}>
+        <div className="purnima-panel rounded-xl max-w-2xl w-full max-h-[90dvh] flex flex-col p-4 sm:p-6">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-display text-xl sm:text-2xl font-bold">Settings</h2>
+            <button onClick={onCloseOverlay} className="purnima-btn-primary px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold">
               Save & Close
             </button>
           </div>
 
-          <div className="flex gap-2 border-b border-white/10 pb-3 mb-4 overflow-x-auto">
+          <div className="flex gap-2 border-b border-white/10 pb-2.5 mb-3 overflow-x-auto">
             {(['graphics', 'audio', 'controls', 'themes'] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setSettingsTab(tab)}
-                className={`px-4 py-1.5 rounded-lg text-xs font-semibold capitalize whitespace-nowrap ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold capitalize whitespace-nowrap ${
                   settingsTab === tab ? 'bg-[var(--purnima-accent)] text-white' : 'bg-black/40 text-[var(--purnima-muted)]'
                 }`}
               >
@@ -233,7 +252,7 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
             ))}
           </div>
 
-          <div className="overflow-y-auto purnima-scroll flex-1 space-y-4">
+          <div className="overflow-y-auto purnima-scroll flex-1 space-y-3">
             {settingsTab === 'graphics' && (
               <div>
                 <label className="block text-sm font-semibold mb-2">Android & WebGL Quality Preset</label>
@@ -242,7 +261,7 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
                     <button
                       key={q}
                       onClick={() => onUpdateSettings({ ...settings, graphicsQuality: q })}
-                      className={`py-3 rounded-lg border text-sm font-semibold capitalize ${
+                      className={`py-2.5 rounded-lg border text-sm font-semibold capitalize ${
                         settings.graphicsQuality === q
                           ? 'border-[var(--purnima-accent)] bg-[var(--purnima-surface-alt)]'
                           : 'border-white/15 bg-black/40'
@@ -259,14 +278,14 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
             )}
 
             {settingsTab === 'audio' && (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {[
                   { key: 'masterVolume' as const, label: 'Master Volume' },
                   { key: 'musicVolume' as const, label: 'Horror Ambience & Music' },
-                  { key: 'sfxVolume' as const, label: 'SFX, Footsteps & Monsters' },
+                  { key: 'sfxVolume' as const, label: 'SFX, Footsteps & Ghost Tools' },
                 ].map((row) => (
                   <div key={row.key}>
-                    <div className="flex justify-between text-sm mb-1">
+                    <div className="flex justify-between text-xs sm:text-sm mb-1">
                       <span>{row.label}</span>
                       <span className="font-mono-num">{Math.round(settings[row.key] * 100)}%</span>
                     </div>
@@ -285,9 +304,9 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
             )}
 
             {settingsTab === 'controls' && (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <div>
-                  <div className="flex justify-between text-sm mb-1">
+                  <div className="flex justify-between text-xs sm:text-sm mb-1">
                     <span>Camera Touch Sensitivity</span>
                     <span className="font-mono-num">{settings.touchSensitivity.toFixed(1)}x</span>
                   </div>
@@ -301,24 +320,24 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
                     className="w-full accent-[var(--purnima-accent)]"
                   />
                 </div>
-                <label className="flex items-center justify-between p-3 rounded-lg bg-black/40 border border-white/10">
-                  <span className="text-sm">Invert Camera Y-Axis</span>
+                <label className="flex items-center justify-between p-2.5 rounded-lg bg-black/40 border border-white/10">
+                  <span className="text-xs sm:text-sm">Invert Camera Y-Axis</span>
                   <input
                     type="checkbox"
                     checked={settings.invertY}
                     onChange={(e) => onUpdateSettings({ ...settings, invertY: e.target.checked })}
                   />
                 </label>
-                <label className="flex items-center justify-between p-3 rounded-lg bg-black/40 border border-white/10">
-                  <span className="text-sm">Left-Handed Joystick Layout</span>
+                <label className="flex items-center justify-between p-2.5 rounded-lg bg-black/40 border border-white/10">
+                  <span className="text-xs sm:text-sm">Left-Handed Joystick Layout</span>
                   <input
                     type="checkbox"
                     checked={settings.leftHanded}
                     onChange={(e) => onUpdateSettings({ ...settings, leftHanded: e.target.checked })}
                   />
                 </label>
-                <label className="flex items-center justify-between p-3 rounded-lg bg-black/40 border border-white/10">
-                  <span className="text-sm">Show Desktop Controls Hint</span>
+                <label className="flex items-center justify-between p-2.5 rounded-lg bg-black/40 border border-white/10">
+                  <span className="text-xs sm:text-sm">Show Desktop Controls Hint</span>
                   <input
                     type="checkbox"
                     checked={settings.showControlsHint}
@@ -354,17 +373,17 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
 
   if (screen === 'paused') {
     return (
-      <div className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-4">
-        <div className="purnima-panel rounded-xl max-w-sm w-full p-6 text-center space-y-3">
-          <h2 className="font-display text-2xl font-bold">Game Paused</h2>
+      <div className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-4" style={MODAL_SAFE_STYLE}>
+        <div className="purnima-panel rounded-xl max-w-sm w-full p-5 text-center space-y-2.5">
+          <h2 className="font-display text-xl sm:text-2xl font-bold">Game Paused</h2>
           <p className="text-xs text-[var(--purnima-muted)]">{chapter.title}</p>
-          <button onClick={onCloseOverlay} className="purnima-btn-primary w-full py-2.5 rounded-lg font-semibold">
+          <button onClick={onCloseOverlay} className="purnima-btn-primary w-full py-2.5 rounded-lg text-sm font-semibold">
             Resume Game
           </button>
-          <button onClick={onRestartChapter} className="w-full py-2.5 rounded-lg border border-white/20 text-sm">
+          <button onClick={onRestartChapter} className="w-full py-2 rounded-lg border border-white/20 text-xs sm:text-sm">
             Restart Chapter
           </button>
-          <button onClick={onQuitToMenu} className="w-full py-2.5 rounded-lg border border-red-500/40 text-red-300 text-sm">
+          <button onClick={onQuitToMenu} className="w-full py-2 rounded-lg border border-red-500/40 text-red-300 text-xs sm:text-sm">
             Save & Main Menu
           </button>
         </div>
@@ -374,18 +393,18 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
 
   if (screen === 'gameover') {
     return (
-      <div className="fixed inset-0 z-40 bg-black/90 flex items-center justify-center p-4">
-        <div className="purnima-panel rounded-xl max-w-md w-full p-7 text-center">
-          <AtlasSprite sliceKey="vfx_blood_splat" alt="Blood" className="w-24 h-24 mx-auto opacity-85" />
-          <h2 className="font-display text-3xl font-bold text-red-500 mt-2">Claimed by the Blood Moon</h2>
-          <p className="text-sm text-[var(--purnima-muted)] mt-2">
+      <div className="fixed inset-0 z-40 bg-black/90 flex items-center justify-center p-4" style={MODAL_SAFE_STYLE}>
+        <div className="purnima-panel rounded-xl max-w-md w-full p-6 text-center">
+          <AtlasSprite sliceKey="vfx_blood_splat" alt="Blood" className="w-20 h-20 mx-auto opacity-85" />
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-red-500 mt-2">Claimed by the Blood Moon</h2>
+          <p className="text-xs sm:text-sm text-[var(--purnima-muted)] mt-2">
             The creatures of {chapter.locationName} overwhelmed you. Your checkpoint remains ready.
           </p>
-          <div className="mt-6 flex flex-col gap-3">
-            <button onClick={onRestartChapter} className="purnima-btn-primary py-3 rounded-lg font-bold">
+          <div className="mt-5 flex flex-col gap-2.5">
+            <button onClick={onRestartChapter} className="purnima-btn-primary py-2.5 rounded-lg text-sm font-bold">
               Retry {chapter.title}
             </button>
-            <button onClick={onQuitToMenu} className="py-2.5 rounded-lg border border-white/20 text-sm">
+            <button onClick={onQuitToMenu} className="py-2 rounded-lg border border-white/20 text-xs sm:text-sm">
               Return to Main Menu
             </button>
           </div>
@@ -404,25 +423,25 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
           : 'Ending III — Eternal Eclipse: Though the Moon Mother fell, the dark forest remembers your name.';
 
     return (
-      <div className="fixed inset-0 z-40 bg-black/90 flex items-center justify-center p-4">
-        <div className="purnima-panel rounded-xl max-w-lg w-full p-7 text-center">
-          <AtlasSprite sliceKey="icon_trophy" alt="Victory" className="w-16 h-16 mx-auto mb-3" />
-          <h2 className="font-display text-3xl font-bold text-amber-300">
+      <div className="fixed inset-0 z-40 bg-black/90 flex items-center justify-center p-4" style={MODAL_SAFE_STYLE}>
+        <div className="purnima-panel rounded-xl max-w-lg w-full p-6 text-center">
+          <AtlasSprite sliceKey="icon_trophy" alt="Victory" className="w-14 h-14 mx-auto mb-2" />
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-amber-300">
             {isFinal ? 'The Curse Is Broken' : `${chapter.title} Complete`}
           </h2>
-          <p className="text-sm text-[var(--purnima-text)] mt-3 leading-relaxed">
+          <p className="text-xs sm:text-sm text-[var(--purnima-text)] mt-2 leading-relaxed">
             {isFinal ? endingText : 'You survived the encounter and unsealed the passage deeper into the valley.'}
           </p>
-          <div className="mt-4 text-xs font-mono-num text-[var(--purnima-muted)]">
-            Score: {saveState.score} · Soul Gems Earned: +35
+          <div className="mt-3 text-xs font-mono-num text-[var(--purnima-muted)]">
+            Score: {saveState.score} · XP: {saveState.xp} · Ghost Coins: {saveState.ghostCoins} · Soul Gems Earned: +35
           </div>
-          <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+          <div className="mt-5 flex flex-col sm:flex-row gap-2.5 justify-center">
             {!isFinal && (
-              <button onClick={onNextChapter} className="purnima-btn-primary px-6 py-3 rounded-lg font-bold">
+              <button onClick={onNextChapter} className="purnima-btn-primary px-5 py-2.5 rounded-lg text-sm font-bold">
                 Continue to Chapter {chapter.id + 1}
               </button>
             )}
-            <button onClick={onQuitToMenu} className="px-6 py-3 rounded-lg border border-white/25 text-sm font-semibold">
+            <button onClick={onQuitToMenu} className="px-5 py-2.5 rounded-lg border border-white/25 text-xs sm:text-sm font-semibold">
               Main Menu
             </button>
           </div>
@@ -433,18 +452,18 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
 
   if (screen === 'credits') {
     return (
-      <div className="fixed inset-0 z-40 bg-[var(--purnima-bg)] flex items-center justify-center p-4">
-        <div className="purnima-panel rounded-xl max-w-lg w-full p-6 text-center space-y-3">
-          <AtlasSprite sliceKey="logo_purnima" alt="Purnima" className="h-24 w-auto mx-auto" />
-          <h2 className="font-display text-2xl font-bold">PURNIMA: The Curse of the Blood Moon</h2>
-          <p className="text-sm text-[var(--purnima-muted)] leading-relaxed">
-            A complete 3D survival horror experience powered by React, TypeScript, Three.js WebGL,
-            procedural Web Audio synthesis, 10 global horror themes, and Capacitor Android packaging.
+      <div className="fixed inset-0 z-40 bg-[var(--purnima-bg)] flex items-center justify-center p-4" style={MODAL_SAFE_STYLE}>
+        <div className="purnima-panel rounded-xl max-w-lg w-full p-5 sm:p-6 text-center space-y-3">
+          <img src="/assets/purnima-logo.png" alt="Purnima" className="h-20 w-auto mx-auto object-contain" />
+          <h2 className="font-display text-xl sm:text-2xl font-bold">PURNIMA: The Curse of the Blood Moon</h2>
+          <p className="text-xs sm:text-sm text-[var(--purnima-muted)] leading-relaxed">
+            A complete 3D survival horror & ghost-hunting experience powered by React, TypeScript, Three.js WebGL,
+            procedural Web Audio synthesis, 10 global horror themes, and Capacitor Android landscape packaging.
           </p>
           <div className="text-xs text-[var(--purnima-text)] pt-2 border-t border-white/10">
             Characters: Aarav · Mira · Elder Kael · Riya · Moon Mother & 11 Supernatural Entities
           </div>
-          <button onClick={onCloseOverlay} className="purnima-btn-primary px-6 py-2.5 rounded-lg text-sm font-bold mt-3">
+          <button onClick={onCloseOverlay} className="purnima-btn-primary px-6 py-2 rounded-lg text-xs sm:text-sm font-bold mt-2">
             Back to Menu
           </button>
         </div>
@@ -454,16 +473,16 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
 
   if (screen === 'asset_audit') {
     return (
-      <div className="fixed inset-0 z-40 bg-[var(--purnima-bg)] p-4 sm:p-8 overflow-y-auto purnima-scroll">
-        <div className="max-w-5xl mx-auto purnima-panel rounded-xl p-6">
+      <div className="fixed inset-0 z-40 bg-[var(--purnima-bg)] overflow-y-auto overflow-x-hidden purnima-scroll" style={MODAL_SAFE_STYLE}>
+        <div className="max-w-5xl mx-auto purnima-panel rounded-xl p-4 sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h2 className="font-display text-2xl font-bold">Asset Implementation Audit</h2>
+              <h2 className="font-display text-xl sm:text-2xl font-bold">Asset Implementation Audit</h2>
               <p className="text-xs text-[var(--purnima-muted)]">
                 Verification register of all provided graphics atlases, 3D procedural assets, audio, and Android configs.
               </p>
             </div>
-            <button onClick={onCloseOverlay} className="purnima-btn-primary px-4 py-2 rounded-lg text-sm font-semibold">
+            <button onClick={onCloseOverlay} className="purnima-btn-primary px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold">
               Close
             </button>
           </div>
