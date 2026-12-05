@@ -20,16 +20,23 @@ import {
   ThemeConfig,
 } from '../../types/game';
 import {
+  getEnemyGlbSpec,
+  getPlayableCharacterGlbSpec,
+} from '../../data/characterModels';
+import {
   ActorAnimState,
   ArticulatedRig,
   animateRig,
   buildEnemyRig,
   buildPlayerRig,
   setRigCloakOpacity,
+  upgradeRigWithGlb,
 } from './characters3d';
+import { MissingGlbAssetError, loadCharacterGLB } from './glbLoader';
 import { BuiltEnvironment, InteractiveNode, buildChapterEnvironment } from './environments';
 import { ProceduralTextureSet, createProceduralTextures, disposeProceduralTextures } from './proceduralTextures';
 import { getTerrainHeight } from './terrain';
+import { loadWorldGlb } from './worldLoader';
 
 const _vec3 = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
@@ -76,6 +83,8 @@ interface EnemyInstance {
   windupTimer: number;
   hitFlashTimer: number;
   phaseOffset: number;
+  spawnIndex: number;
+  collisionRadius: number;
 }
 
 interface EnergyBolt {
@@ -115,6 +124,7 @@ export interface EngineCallbacks {
   onGhostCaptured: (record: CapturedGhostRecord) => void;
   onEvidenceDiscovered: (label: string) => void;
   onShowToast: (msg: string) => void;
+  onGlbAuditUpdate?: (missingFiles: string[], loadedCount: number, totalCount: number) => void;
 }
 
 function formatWeaknessLabel(w: GhostWeakness): string {
@@ -167,6 +177,8 @@ export class PurnimaEngine {
   private currentSettings!: GameSettings;
   private difficulty: Difficulty = 'normal';
   private objectives: MissionObjective[] = [];
+  private glbLoadToken = 0;
+  public missingGlbFiles: string[] = [];
 
   // Ghost Hunting Equipment State
   private activeTool: GhostToolId = 'emf_reader';
@@ -420,6 +432,7 @@ export class PurnimaEngine {
       }
       this.scene.add(rig.root);
 
+      const spec = getEnemyGlbSpec(spawn.type, chapter.id, idx);
       const maxSpirit = Math.round(def.maxSpiritEnergy * diffMult);
       this.enemies.push({
         id: `enemy_${idx}_${spawn.type}`,
@@ -453,6 +466,8 @@ export class PurnimaEngine {
         windupTimer: 0,
         hitFlashTimer: 0,
         phaseOffset: idx * 1.37,
+        spawnIndex: idx,
+        collisionRadius: spec?.collisionRadius ?? 0.48,
       });
     });
 
@@ -460,15 +475,89 @@ export class PurnimaEngine {
       this.renderer.compile(this.scene, this.camera);
     }
 
+    this.glbLoadToken += 1;
+    void this.loadChapterGlbModelsAsync(chapter.id, characterId, this.glbLoadToken);
+
     this.emitHud();
   }
 
+  /**
+   * Asynchronously loads real `.glb` character & chapter enemy models via GLTFLoader.
+   * Never creates fake placeholder geometry; records any missing `.glb` filenames explicitly.
+   */
+  private async loadChapterGlbModelsAsync(
+    chapterId: ChapterDefinition['id'],
+    characterId: CharacterId,
+    token: number,
+  ): Promise<void> {
+    const missing = new Set<string>();
+    let loadedCount = 0;
+
+    const playerSpec = getPlayableCharacterGlbSpec(characterId);
+    const enemyTasks = this.enemies.map((e) => ({
+      enemy: e,
+      spec: getEnemyGlbSpec(e.type, chapterId, e.spawnIndex),
+    }));
+    const totalCount = 1 + enemyTasks.filter((t) => Boolean(t.spec)).length;
+
+    try {
+      const worldGroup = await loadWorldGlb(chapterId);
+      if (token === this.glbLoadToken && this.env) {
+        this.env.group.add(worldGroup);
+      }
+    } catch (err) {
+      console.warn('World GLB load note:', err);
+    }
+
+    try {
+      const playerGlb = await loadCharacterGLB(playerSpec);
+      if (token === this.glbLoadToken && this.playerRig) {
+        upgradeRigWithGlb(this.playerRig, playerGlb.scene, playerGlb.animator);
+        loadedCount += 1;
+      } else {
+        playerGlb.animator.dispose();
+      }
+    } catch (err) {
+      if (err instanceof MissingGlbAssetError) {
+        missing.add(err.fileName);
+      }
+    }
+
+    await Promise.all(
+      enemyTasks.map(async ({ enemy, spec }) => {
+        if (!spec) return;
+        try {
+          const enemyGlb = await loadCharacterGLB(spec);
+          if (token === this.glbLoadToken && this.enemies.includes(enemy)) {
+            upgradeRigWithGlb(enemy.rig, enemyGlb.scene, enemyGlb.animator);
+            if (enemy.cloaked) {
+              setRigCloakOpacity(enemy.rig, 0.08);
+            }
+            loadedCount += 1;
+          } else {
+            enemyGlb.animator.dispose();
+          }
+        } catch (err) {
+          if (err instanceof MissingGlbAssetError) {
+            missing.add(err.fileName);
+          }
+        }
+      }),
+    );
+
+    if (token !== this.glbLoadToken) return;
+    this.missingGlbFiles = Array.from(missing);
+    this.callbacks.onGlbAuditUpdate?.(this.missingGlbFiles, loadedCount, totalCount);
+  }
+
   private clearWorld(): void {
+    this.glbLoadToken += 1;
     if (this.env) {
       this.scene.remove(this.env.group);
       this.env = null;
     }
     if (this.playerRig) {
+      this.playerRig.glbAnimator?.dispose();
       this.scene.remove(this.playerRig.root);
       this.playerRig = null;
     }
@@ -483,7 +572,10 @@ export class PurnimaEngine {
     }
     this.energyBolts.forEach((b) => this.scene.remove(b.mesh));
     this.energyBolts = [];
-    this.enemies.forEach((e) => this.scene.remove(e.rig.root));
+    this.enemies.forEach((e) => {
+      e.rig.glbAnimator?.dispose();
+      this.scene.remove(e.rig.root);
+    });
     this.enemies = [];
   }
 
@@ -1145,13 +1237,14 @@ export class PurnimaEngine {
    * Resolves 3D capsule-to-capsule collisions between player and active monsters/ghosts.
    */
   private resolveActorCollisions(): void {
-    const playerRadius = 0.45;
-    const enemyRadius = 0.48;
-    const minDist = playerRadius + enemyRadius;
+    const playerRadius = 0.44;
 
     for (let i = 0; i < this.enemies.length; i++) {
       const a = this.enemies[i];
       if (a.state === 'dead' || a.state === 'captured' || a.capturingIntoTrap || a.disappearedTimer > 0) continue;
+
+      const enemyRadiusA = a.collisionRadius;
+      const minDist = playerRadius + enemyRadiusA;
 
       // Player <-> Enemy capsule separation
       if (!this.hiding) {
@@ -1163,7 +1256,7 @@ export class PurnimaEngine {
           const nx = dx / d;
           const nz = dz / d;
           [this.playerX, this.playerZ] = this.resolveCollisions(this.playerX + nx * overlap, this.playerZ + nz * overlap, playerRadius);
-          [a.x, a.z] = this.resolveCollisions(a.x - nx * overlap, a.z - nz * overlap, enemyRadius);
+          [a.x, a.z] = this.resolveCollisions(a.x - nx * overlap, a.z - nz * overlap, enemyRadiusA);
         }
       }
 
@@ -1174,13 +1267,14 @@ export class PurnimaEngine {
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
-        const minE = enemyRadius * 2;
+        const enemyRadiusB = b.collisionRadius;
+        const minE = enemyRadiusA + enemyRadiusB;
         if (d < minE && d > 0.001) {
           const push = (minE - d) * 0.5;
           const nx = dx / d;
           const nz = dz / d;
-          [a.x, a.z] = this.resolveCollisions(a.x - nx * push, a.z - nz * push, enemyRadius);
-          [b.x, b.z] = this.resolveCollisions(b.x + nx * push, b.z + nz * push, enemyRadius);
+          [a.x, a.z] = this.resolveCollisions(a.x - nx * push, a.z - nz * push, enemyRadiusA);
+          [b.x, b.z] = this.resolveCollisions(b.x + nx * push, b.z + nz * push, enemyRadiusB);
         }
       }
     }
@@ -1415,7 +1509,7 @@ export class PurnimaEngine {
                 : isMoving
                   ? 'walk'
                   : 'idle';
-      animateRig(this.playerRig, anim, elapsed, 0, this.playerTurnVel, this.camPitch);
+      animateRig(this.playerRig, anim, elapsed, 0, this.playerTurnVel, this.camPitch, dt);
 
       if (this.playerRig.flashlightCone) {
         this.playerRig.flashlightCone.visible = torchActive;
@@ -1583,7 +1677,7 @@ export class PurnimaEngine {
       if (enemy.state === 'captured') continue;
 
       if (enemy.state === 'dead') {
-        animateRig(enemy.rig, 'death', elapsed, enemy.phaseOffset);
+        animateRig(enemy.rig, 'death', elapsed, enemy.phaseOffset, 0, 0, dt);
         continue;
       }
 
@@ -1813,7 +1907,7 @@ export class PurnimaEngine {
       const enemyY = this.getGroundHeight(enemy.x, enemy.z);
       enemy.rig.root.position.set(enemy.x, enemyY, enemy.z);
       enemy.rig.root.rotation.y = enemy.yaw;
-      animateRig(enemy.rig, anim, elapsed, enemy.phaseOffset);
+      animateRig(enemy.rig, anim, elapsed, enemy.phaseOffset, 0, 0, dt);
     }
 
     // 6. Actor-to-Actor 3D Capsule Separation

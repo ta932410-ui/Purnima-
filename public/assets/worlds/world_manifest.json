@@ -1,0 +1,32 @@
+{
+  "pack": "PURNIMA 3D World Environment Pack",
+  "format": "glTF 2.0 binary (.glb)",
+  "coordinate_system": "Z-up; ground at Z=0",
+  "environments": [
+    {
+      "file": "01_haunted_village.glb",
+      "name": "Haunted Village",
+      "chapters": "1-2"
+    },
+    {
+      "file": "02_cursed_forest.glb",
+      "name": "Cursed Forest",
+      "chapters": "3-4"
+    },
+    {
+      "file": "03_haunted_mansion.glb",
+      "name": "Haunted Mansion",
+      "chapters": "5-6"
+    },
+    {
+      "file": "04_blood_moon_cemetery.glb",
+      "name": "Blood Moon Cemetery",
+      "chapters": "7-8"
+    },
+    {
+      "file": "05_blood_moon_boss_arena.glb",
+      "name": "Blood Moon Boss Arena",
+      "chapters": "9"
+    }
+  ]
+}

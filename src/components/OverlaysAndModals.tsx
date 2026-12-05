@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ASSET_AUDIT_REGISTRY } from '../data/assetAudit';
+import { PURNIMA_CHARACTER_MODELS } from '../data/characterModels';
 import { THEME_LIST } from '../data/themes';
+import { GlbAuditResult, auditAllCharacterGlbs } from '../game/three/glbLoader';
 import {
   ChapterDefinition,
   EndingId,
@@ -13,6 +15,7 @@ import {
   StoryDocument,
 } from '../types/game';
 import { AtlasSprite } from './AtlasSprite';
+import { Character3D } from './Character3D';
 import { GhostGalleryModal } from './GhostGalleryModal';
 
 interface OverlaysProps {
@@ -58,6 +61,29 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
   onQuitToMenu,
 }) => {
   const [settingsTab, setSettingsTab] = useState<'graphics' | 'audio' | 'controls' | 'themes'>('graphics');
+  const [glbAudit, setGlbAudit] = useState<GlbAuditResult[]>([]);
+  const [glbAuditing, setGlbAuditing] = useState(false);
+  const [glbAuditProgress, setGlbAuditProgress] = useState(0);
+  const [previewGlbId, setPreviewGlbId] = useState<string>(PURNIMA_CHARACTER_MODELS[0].id);
+
+  useEffect(() => {
+    if (screen !== 'asset_audit') return;
+    let cancelled = false;
+    setGlbAuditing(true);
+    setGlbAuditProgress(0);
+    auditAllCharacterGlbs(PURNIMA_CHARACTER_MODELS, (done, total) => {
+      if (!cancelled) setGlbAuditProgress(Math.round((done / total) * 100));
+    })
+      .then((res) => {
+        if (!cancelled) setGlbAudit(res);
+      })
+      .finally(() => {
+        if (!cancelled) setGlbAuditing(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [screen]);
 
   if (screen === 'ghost_collection') {
     return (
@@ -472,20 +498,93 @@ export const OverlaysAndModals: React.FC<OverlaysProps> = ({
   }
 
   if (screen === 'asset_audit') {
+    const foundGlbCount = glbAudit.filter((r) => r.exists).length;
+    const missingGlbCount = glbAudit.filter((r) => !r.exists).length;
+
     return (
       <div className="fixed inset-0 z-40 bg-[var(--purnima-bg)] overflow-y-auto overflow-x-hidden purnima-scroll" style={MODAL_SAFE_STYLE}>
-        <div className="max-w-5xl mx-auto purnima-panel rounded-xl p-4 sm:p-6">
-          <div className="flex items-center justify-between mb-4">
+        <div className="max-w-5xl mx-auto purnima-panel rounded-xl p-4 sm:p-6 space-y-6">
+          <div className="flex items-center justify-between">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-bold">Asset Implementation Audit</h2>
               <p className="text-xs text-[var(--purnima-muted)]">
-                Verification register of all provided graphics atlases, 3D procedural assets, audio, and Android configs.
+                Verification register of graphics atlases, real `.glb` character imports (`public/assets/characters/`), 3D world assets, and Android configs.
               </p>
             </div>
             <button onClick={onCloseOverlay} className="purnima-btn-primary px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold">
               Close
             </button>
           </div>
+
+          {/* Real 23-Model GLB Character Directory Audit + Character3D Preview */}
+          <div className="rounded-xl border border-white/10 bg-black/45 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 className="font-display text-base font-bold text-white">
+                  3D Character GLB Import Status (23 Models · `public/assets/characters/`)
+                </h3>
+                <div className="text-xs text-[var(--purnima-muted)]">
+                  {glbAuditing
+                    ? `Scanning GLB assets via GLTFLoader (${glbAuditProgress}%)...`
+                    : `Found: ${foundGlbCount} / ${PURNIMA_CHARACTER_MODELS.length} · Missing: ${missingGlbCount}`}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-7 max-h-72 overflow-y-auto purnima-scroll border border-white/10 rounded-lg">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="sticky top-0 bg-[#12090d]">
+                    <tr className="border-b border-white/15 text-[var(--purnima-muted)]">
+                      <th className="py-2 px-2">#</th>
+                      <th className="py-2 px-2">Character</th>
+                      <th className="py-2 px-2">GLB Filename</th>
+                      <th className="py-2 px-2">Chapters</th>
+                      <th className="py-2 px-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {PURNIMA_CHARACTER_MODELS.map((spec) => {
+                      const entry = glbAudit.find((a) => a.spec.id === spec.id);
+                      const isSelected = previewGlbId === spec.id;
+                      return (
+                        <tr
+                          key={spec.id}
+                          onClick={() => setPreviewGlbId(spec.id)}
+                          className={`border-b border-white/5 cursor-pointer ${
+                            isSelected ? 'bg-red-950/40' : 'hover:bg-white/5'
+                          }`}
+                        >
+                          <td className="py-1.5 px-2 font-mono-num text-zinc-400">{spec.slotIndex}</td>
+                          <td className="py-1.5 px-2 font-semibold text-white">{spec.name}</td>
+                          <td className="py-1.5 px-2 font-mono-num text-[11px] text-sky-200">{spec.fileName}</td>
+                          <td className="py-1.5 px-2 font-mono-num text-[11px] text-zinc-300">
+                            {spec.chapters.join(',')}
+                          </td>
+                          <td className="py-1.5 px-2 whitespace-nowrap">
+                            {!entry ? (
+                              <span className="text-sky-300">Checking...</span>
+                            ) : entry.exists ? (
+                              <span className="text-emerald-400 font-semibold">
+                                Loaded ({Math.round(entry.byteLength / 1024)} KB)
+                              </span>
+                            ) : (
+                              <span className="text-amber-400 font-semibold">Missing</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="lg:col-span-5">
+                <Character3D modelIdOrFileName={previewGlbId} className="w-full h-72" />
+              </div>
+            </div>
+          </div>
+
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>

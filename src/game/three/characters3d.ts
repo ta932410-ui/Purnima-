@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ENEMY_DEFINITIONS, PLAYABLE_CHARACTERS } from '../../data/characters';
 import { CharacterId, EnemyType } from '../../types/game';
 import { ProceduralTextureSet } from './proceduralTextures';
+import { GlbAnimationController } from './glbLoader';
 
 export type ActorAnimState = 'idle' | 'walk' | 'run' | 'crouch' | 'jump' | 'attack' | 'death';
 
@@ -23,6 +24,27 @@ export interface ArticulatedRig {
   flashlightMount?: THREE.Object3D;
   flashlightCone?: THREE.Mesh;
   flashlightLens?: THREE.Mesh;
+  glbAnimator?: GlbAnimationController;
+  isGlbBacked?: boolean;
+}
+
+/**
+ * Replaces a procedural bodyPivot's geometry with an asynchronously loaded real `.glb` scene
+ * and attaches its AnimationMixer controller while preserving contact shadows, root collision, and aura rings.
+ */
+export function upgradeRigWithGlb(
+  rig: ArticulatedRig,
+  glbScene: THREE.Group,
+  animator: GlbAnimationController,
+): void {
+  rig.glbAnimator?.dispose();
+  while (rig.bodyPivot.children.length > 0) {
+    rig.bodyPivot.remove(rig.bodyPivot.children[0]);
+  }
+  glbScene.rotation.y = Math.PI;
+  rig.bodyPivot.add(glbScene);
+  rig.glbAnimator = animator;
+  rig.isGlbBacked = true;
 }
 
 function addContactShadow(root: THREE.Group, textures: ProceduralTextureSet, radius: number): void {
@@ -700,8 +722,20 @@ export function animateRig(
   phaseOffset = 0,
   turnVelocity = 0,
   camPitch = 0,
+  delta = 0.016,
 ): void {
   const t = time + phaseOffset;
+
+  if (rig.isGlbBacked && rig.glbAnimator) {
+    rig.glbAnimator.setState(state);
+    rig.glbAnimator.update(delta);
+    if (rig.auraMesh) {
+      rig.auraMesh.rotation.z = t * 1.2;
+      const s = 1 + Math.sin(t * 3) * 0.08;
+      rig.auraMesh.scale.set(s, s, 1);
+    }
+    return;
+  }
 
   if (state === 'death') {
     rig.bodyPivot.rotation.x = THREE.MathUtils.lerp(rig.bodyPivot.rotation.x, -Math.PI / 2, 0.14);

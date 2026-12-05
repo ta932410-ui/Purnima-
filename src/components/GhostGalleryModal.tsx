@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ENEMY_DEFINITIONS } from '../data/characters';
-import { animateRig, buildEnemyRig, setRigCloakOpacity } from '../game/three/characters3d';
+import { getEnemyGlbSpec } from '../data/characterModels';
+import { animateRig, buildEnemyRig, setRigCloakOpacity, upgradeRigWithGlb } from '../game/three/characters3d';
+import { loadCharacterGLB } from '../game/three/glbLoader';
 import { createProceduralTextures, disposeProceduralTextures } from '../game/three/proceduralTextures';
 import { useViewportMetrics } from '../hooks/useViewportMetrics';
 import { CapturedGhostRecord, EnemyType } from '../types/game';
@@ -31,6 +33,8 @@ export const GhostGalleryModal: React.FC<GhostGalleryModalProps> = ({
   const [selectedType, setSelectedType] = useState<EnemyType>(
     () => capturedGhosts[0]?.type ?? 'moon_mother',
   );
+  const [glbStatus, setGlbStatus] = useState<'checking' | 'loaded' | 'missing'>('checking');
+  const [glbPct, setGlbPct] = useState(0);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef<EnemyType>(selectedType);
@@ -38,6 +42,7 @@ export const GhostGalleryModal: React.FC<GhostGalleryModalProps> = ({
   const isCaptured = capturedMap.has(selectedType);
   const capturedRecord = capturedMap.get(selectedType);
   const def = ENEMY_DEFINITIONS[selectedType];
+  const glbSpec = getEnemyGlbSpec(selectedType);
 
   useEffect(() => {
     const mount = stageRef.current;
@@ -100,21 +105,54 @@ export const GhostGalleryModal: React.FC<GhostGalleryModalProps> = ({
     scene.add(ring);
 
     let activeType: EnemyType | null = null;
+    let glbToken = 0;
     let rig = buildEnemyRig(selectedRef.current, textures);
     scene.add(rig.root);
     activeType = selectedRef.current;
 
+    const tryAttachGlb = (type: EnemyType, currentRig: typeof rig) => {
+      const spec = getEnemyGlbSpec(type);
+      if (!spec) {
+        setGlbStatus('missing');
+        return;
+      }
+      glbToken += 1;
+      const myToken = glbToken;
+      setGlbStatus('checking');
+      setGlbPct(0);
+      loadCharacterGLB(spec, (pct) => {
+        if (myToken === glbToken) setGlbPct(pct);
+      })
+        .then((inst) => {
+          if (myToken !== glbToken || disposed) {
+            inst.animator.dispose();
+            return;
+          }
+          upgradeRigWithGlb(currentRig, inst.scene, inst.animator);
+          setRigCloakOpacity(currentRig, capturedMap.has(type) ? 1.0 : 0.16);
+          setGlbStatus('loaded');
+        })
+        .catch(() => {
+          if (myToken === glbToken && !disposed) {
+            setGlbStatus('missing');
+          }
+        });
+    };
+
     const syncSelectedModel = () => {
       if (activeType !== selectedRef.current) {
+        rig.glbAnimator?.dispose();
         scene.remove(rig.root);
         activeType = selectedRef.current;
         rig = buildEnemyRig(activeType, textures);
         scene.add(rig.root);
+        tryAttachGlb(activeType, rig);
       }
       const unlocked = capturedMap.has(activeType);
       setRigCloakOpacity(rig, unlocked ? 1.0 : 0.16);
       camera.position.z = ENEMY_DEFINITIONS[activeType].isBoss ? 5.2 : 4.0;
     };
+    tryAttachGlb(activeType, rig);
     syncSelectedModel();
 
     const clock = new THREE.Clock();
@@ -141,9 +179,10 @@ export const GhostGalleryModal: React.FC<GhostGalleryModalProps> = ({
     const tick = () => {
       if (disposed) return;
       syncSelectedModel();
-      const t = clock.getElapsedTime();
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
       rig.root.rotation.y = t * 0.72;
-      animateRig(rig, 'idle', t);
+      animateRig(rig, 'idle', t, 0, 0, 0, dt);
       renderer.render(scene, camera);
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
@@ -164,6 +203,7 @@ export const GhostGalleryModal: React.FC<GhostGalleryModalProps> = ({
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
+      rig.glbAnimator?.dispose();
       scene.remove(rig.root);
       disposeProceduralTextures(textures);
       renderer.dispose();
@@ -253,10 +293,29 @@ export const GhostGalleryModal: React.FC<GhostGalleryModalProps> = ({
               viewport.isLandscape ? 'col-span-7' : 'flex-1'
             } bg-black/45 border border-white/10 rounded-xl p-3 flex flex-col sm:flex-row gap-3 min-h-0 overflow-hidden`}
           >
-            <div
-              ref={stageRef}
-              className="w-full sm:w-1/2 h-44 sm:h-full rounded-lg bg-gradient-to-b from-[#0b1120] to-[#050307] border border-sky-500/20 overflow-hidden shrink-0"
-            />
+            <div className="relative w-full sm:w-1/2 h-44 sm:h-full rounded-lg bg-gradient-to-b from-[#0b1120] to-[#050307] border border-sky-500/20 overflow-hidden shrink-0">
+              <div ref={stageRef} className="w-full h-full" />
+              {glbSpec && (
+                <div className="absolute bottom-2 left-2 right-2 px-2 py-1 rounded bg-black/75 border border-white/10 text-[10px] flex items-center justify-between pointer-events-none">
+                  <span className="font-mono-num truncate text-zinc-300">{glbSpec.fileName}</span>
+                  <span
+                    className={
+                      glbStatus === 'loaded'
+                        ? 'text-emerald-400 font-semibold'
+                        : glbStatus === 'checking'
+                          ? 'text-sky-300'
+                          : 'text-amber-400'
+                    }
+                  >
+                    {glbStatus === 'loaded'
+                      ? 'GLB Loaded'
+                      : glbStatus === 'checking'
+                        ? `Loading GLB ${glbPct}%`
+                        : 'GLB Missing'}
+                  </span>
+                </div>
+              )}
+            </div>
             <div className="flex-1 min-w-0 overflow-y-auto purnima-scroll flex flex-col gap-2 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-mono-num uppercase px-2 py-0.5 rounded bg-red-950/70 border border-red-600/40 text-red-200">
