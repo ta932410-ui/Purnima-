@@ -35,8 +35,7 @@ import {
 import { MissingGlbAssetError, loadCharacterGLB } from './glbLoader';
 import { BuiltEnvironment, InteractiveNode, buildChapterEnvironment } from './environments';
 import { ProceduralTextureSet, createProceduralTextures, disposeProceduralTextures } from './proceduralTextures';
-import { getTerrainHeight } from './terrain';
-import { loadWorldGlb } from './worldLoader';
+import { getChapterWorldHalfExtent, loadWorldGlb } from './worldLoader';
 
 const _vec3 = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
@@ -501,9 +500,55 @@ export class PurnimaEngine {
     const totalCount = 1 + enemyTasks.filter((t) => Boolean(t.spec)).length;
 
     try {
-      const worldGroup = await loadWorldGlb(chapterId);
+      const world = await loadWorldGlb(chapterId);
       if (token === this.glbLoadToken && this.env) {
-        this.env.group.add(worldGroup);
+        this.env.group.add(world.group);
+
+        const clearPts = [
+          { x: this.currentChapter.spawnPosition.x, z: this.currentChapter.spawnPosition.z, r: 1.5 },
+          { x: this.currentChapter.exitPosition.x, z: this.currentChapter.exitPosition.z, r: 2.0 },
+        ];
+        const filteredBoxes = world.boxColliders.filter((b) => {
+          return !clearPts.some((pt) => {
+            const cx = THREE.MathUtils.clamp(pt.x, b.minX, b.maxX);
+            const cz = THREE.MathUtils.clamp(pt.z, b.minZ, b.maxZ);
+            return Math.hypot(pt.x - cx, pt.z - cz) < pt.r;
+          });
+        });
+        this.env.boxColliders.push(...filteredBoxes);
+
+        world.lights.forEach((pt) => {
+          this.env?.group.add(pt);
+          this.env?.flickerLights.push(pt);
+        });
+
+        // Ensure interactive nodes & enemies never stay trapped inside newly loaded GLB geometry
+        this.env.interactives.forEach((node) => {
+          if (node.type === 'exit') return;
+          const [nx, nz] = this.resolveCollisions(node.x, node.z, 0.75);
+          if (Math.hypot(nx - node.x, nz - node.z) > 0.05) {
+            node.x = nx;
+            node.z = nz;
+            node.mesh.position.set(nx, 0, nz);
+          }
+        });
+
+        this.enemies.forEach((enemy) => {
+          const [ex, ez] = this.resolveCollisions(enemy.x, enemy.z, enemy.collisionRadius);
+          enemy.x = ex;
+          enemy.z = ez;
+          enemy.homeX = ex;
+          enemy.homeZ = ez;
+          enemy.rig.root.position.set(ex, 0, ez);
+        });
+
+        const [px, pz] = this.resolveCollisions(this.playerX, this.playerZ, 0.44);
+        this.playerX = px;
+        this.playerZ = pz;
+        this.playerY = 0;
+        if (this.playerRig) {
+          this.playerRig.root.position.set(px, 0, pz);
+        }
       }
     } catch (err) {
       console.warn('World GLB load note:', err);
@@ -1163,18 +1208,15 @@ export class PurnimaEngine {
     return best;
   }
 
-  private getGroundHeight(x: number, z: number): number {
-    const loc = this.currentChapter?.locationId ?? 'village';
-    let y = getTerrainHeight(x, z, loc);
-    if (loc === 'forest' && Math.abs(x) < 2.4 && z > -9.3 && z < -2.7) {
-      y = Math.max(y, 0.32);
-    }
-    return y;
+  private getGroundHeight(_x: number, _z: number): number {
+    // All 5 supplied GLB world environments place walkable ground cleanly at Y = 0
+    return 0;
   }
 
   private isPositionBlocked(x: number, z: number, radius: number): boolean {
     if (!this.env) return false;
-    if (Math.abs(x) > 36 || Math.abs(z) > 30) return true;
+    const half = getChapterWorldHalfExtent(this.currentChapter?.id ?? 1);
+    if (Math.abs(x) > half || Math.abs(z) > half) return true;
     for (const c of this.env.circleColliders) {
       const dx = x - c.x;
       const dz = z - c.z;
@@ -1192,8 +1234,9 @@ export class PurnimaEngine {
   }
 
   private resolveCollisions(x: number, z: number, radius: number): [number, number] {
-    let rx = THREE.MathUtils.clamp(x, -36, 36);
-    let rz = THREE.MathUtils.clamp(z, -30, 30);
+    const half = getChapterWorldHalfExtent(this.currentChapter?.id ?? 1);
+    let rx = THREE.MathUtils.clamp(x, -half, half);
+    let rz = THREE.MathUtils.clamp(z, -half, half);
 
     if (!this.env) return [rx, rz];
 

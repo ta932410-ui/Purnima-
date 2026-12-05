@@ -20,6 +20,17 @@ android {
         }
     }
 
+    signingConfigs {
+        release {
+            storeFile file("taha_ali.jks")
+            storePassword "purnima2026"
+            keyAlias "taha_ali"
+            keyPassword "purnima2026"
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
+        }
+    }
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
@@ -27,8 +38,9 @@ android {
             minifyEnabled false
         }
         release {
-            minifyEnabled true
-            shrinkResources true
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

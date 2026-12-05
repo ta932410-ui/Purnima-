@@ -9,7 +9,10 @@ import {
   resolveCharacterGlbUrl,
 } from '../../data/characterModels';
 
-export type GlbAnimClipState = 'idle' | 'walk' | 'run' | 'crouch' | 'jump' | 'attack' | 'death';
+import { buildHierarchicalRigFromGlb } from './glbSkeletonRig';
+import { buildWeaponAttachmentMesh } from './weaponAttachments';
+
+export type GlbAnimClipState = 'idle' | 'walk' | 'run' | 'crouch' | 'jump' | 'attack' | 'hit' | 'death';
 
 export interface GlbAuditResult {
   spec: CharacterGlbSpec;
@@ -68,7 +71,8 @@ export class GlbAnimationController {
     const crouchClip = findBestClip([/crouch/i, /sneak/i, /duck/i]) ?? idleClip;
     const jumpClip = findBestClip([/jump/i, /leap/i, /hop/i]) ?? runClip;
     const attackClip =
-      findBestClip([/attack/i, /slash/i, /bite/i, /punch/i, /hit/i, /swing/i]) ?? idleClip;
+      findBestClip([/attack/i, /slash/i, /bite/i, /punch/i, /swing/i]) ?? idleClip;
+    const hitClip = findBestClip([/hit/i, /stagger/i, /hurt/i]) ?? attackClip;
     const deathClip = findBestClip([/death/i, /die/i, /fall/i, /collapse/i]) ?? idleClip;
 
     const map: Record<GlbAnimClipState, THREE.AnimationClip | undefined> = {
@@ -78,6 +82,7 @@ export class GlbAnimationController {
       crouch: crouchClip,
       jump: jumpClip,
       attack: attackClip,
+      hit: hitClip,
       death: deathClip,
     };
 
@@ -276,84 +281,6 @@ async function fetchAndValidateGlbBuffer(
   return buffer;
 }
 
-/**
- * Normalizes orientation (handles Z-up GLB exports cleanly), uniform scale, ground pivot (y = 0),
- * missing vertex normals, shadows, and PBR vertexColor/texture settings.
- */
-function normalizeGlbScene(sceneRoot: THREE.Group, spec: CharacterGlbSpec): THREE.Group {
-  const wrapper = new THREE.Group();
-  wrapper.name = `glb_actor_${spec.id}`;
-
-  // Detect Z-up exports (e.g. Blender/trimesh where height spans Z instead of Y)
-  sceneRoot.updateMatrixWorld(true);
-  const rawBox = new THREE.Box3().setFromObject(sceneRoot);
-  const rawSize = new THREE.Vector3();
-  rawBox.getSize(rawSize);
-  if (rawSize.z > rawSize.y * 1.4) {
-    sceneRoot.rotation.x = -Math.PI / 2;
-  }
-
-  // Re-measure upright bounds and ground bottom-center at (0, 0, 0)
-  sceneRoot.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(sceneRoot);
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-  box.getSize(size);
-  box.getCenter(center);
-
-  const safeHeight = size.y > 0.001 ? size.y : 1.0;
-  const uniformScale = spec.targetHeight / safeHeight;
-
-  sceneRoot.scale.multiplyScalar(uniformScale);
-  sceneRoot.position.x -= center.x * uniformScale;
-  sceneRoot.position.z -= center.z * uniformScale;
-  sceneRoot.position.y -= box.min.y * uniformScale;
-  if (spec.rotationOffsetY) {
-    sceneRoot.rotation.y += spec.rotationOffsetY;
-  }
-
-  sceneRoot.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh) return;
-
-    if (mesh.geometry && !mesh.geometry.attributes.normal) {
-      mesh.geometry.computeVertexNormals();
-    }
-
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = true;
-
-    const hasVertexColors = Boolean(mesh.geometry?.attributes?.color);
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    mats.forEach((mat) => {
-      if (!mat) return;
-      const std = mat as THREE.MeshStandardMaterial;
-      if (hasVertexColors) {
-        std.vertexColors = true;
-      }
-      if (std.map) {
-        std.map.colorSpace = THREE.SRGBColorSpace;
-        std.map.needsUpdate = true;
-      }
-      if (std.emissiveMap) {
-        std.emissiveMap.colorSpace = THREE.SRGBColorSpace;
-        std.emissiveMap.needsUpdate = true;
-      }
-      if (typeof std.roughness === 'number' && std.roughness > 0.92) {
-        std.roughness = 0.65;
-      }
-      if (typeof std.envMapIntensity === 'number') {
-        std.envMapIntensity = 0.9;
-      }
-      std.needsUpdate = true;
-    });
-  });
-
-  wrapper.add(sceneRoot);
-  return wrapper;
-}
-
 export async function loadCharacterGLB(
   spec: CharacterGlbSpec,
   onProgress?: (pct: number) => void,
@@ -377,13 +304,26 @@ export async function loadCharacterGLB(
 
   const { gltf } = await templatePromise;
   const cloned = cloneSkinnedScene(gltf.scene) as THREE.Group;
-  const normalizedScene = normalizeGlbScene(cloned, spec);
-  const animations = gltf.animations.map((clip) => clip.clone());
-  const animator = new GlbAnimationController(normalizedScene, animations);
+  const rigged = buildHierarchicalRigFromGlb(cloned, spec, gltf.animations);
+
+  if (!rigged.hasNativeWeaponMesh && spec.defaultWeapon && spec.defaultWeapon !== 'none') {
+    const weaponMesh = buildWeaponAttachmentMesh(spec.defaultWeapon);
+    if (weaponMesh) {
+      rigged.rightHandSocket.add(weaponMesh);
+    }
+  }
+  if (spec.category === 'playable' && spec.defaultWeapon !== 'sacred_lantern') {
+    const flashlightMesh = buildWeaponAttachmentMesh('flashlight');
+    if (flashlightMesh) {
+      rigged.leftHandSocket.add(flashlightMesh);
+    }
+  }
+
+  const animator = new GlbAnimationController(rigged.rootGroup, rigged.clips);
 
   return {
-    scene: normalizedScene,
-    animations,
+    scene: rigged.rootGroup,
+    animations: rigged.clips,
     animator,
     spec,
   };

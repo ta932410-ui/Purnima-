@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Purnima: Blood Moon</string>
-    <string name="title_activity_main">Purnima: The Curse of the Blood Moon</string>
+    <string name="app_name">Taha Ali new</string>
+    <string name="title_activity_main">Taha Ali new</string>
     <string name="package_name">com.purnima.bloodmoon</string>
     <string name="custom_url_scheme">com.purnima.bloodmoon</string>
 </resources>

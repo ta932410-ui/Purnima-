@@ -1,0 +1,170 @@
+{
+  "pack": "PURNIMA 23 Character GLB Pack",
+  "format": "glTF 2.0 binary (.glb)",
+  "asset_directory": "public/assets/characters/",
+  "count": 23,
+  "important": "These are custom procedural static 3D meshes. They are not rigged and contain no skeletal animations. Rigging/animation must be added separately before AnimationMixer can play character clips.",
+  "characters": [
+    {
+      "file": "aarav.glb",
+      "name": "Aarav",
+      "archetype": "survivor",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "mira.glb",
+      "name": "Mira",
+      "archetype": "long_hair",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "elder_kael.glb",
+      "name": "Elder Kael",
+      "archetype": "elder",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "riya.glb",
+      "name": "Riya",
+      "archetype": "long_hair",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "moon_mother.glb",
+      "name": "The Moon Mother",
+      "archetype": "boss",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "hollow_man.glb",
+      "name": "Hollow Man",
+      "archetype": "thin",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "weeping_bride.glb",
+      "name": "Weeping Bride",
+      "archetype": "bride",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "shadow_child.glb",
+      "name": "Shadow Child",
+      "archetype": "child",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "blood_priest.glb",
+      "name": "Blood Priest",
+      "archetype": "priest",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "cursed_villager.glb",
+      "name": "Cursed Villager",
+      "archetype": "ragged",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "crimson_demon.glb",
+      "name": "Crimson Demon",
+      "archetype": "demon",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "wandering_ghost.glb",
+      "name": "Wandering Ghost",
+      "archetype": "ghost",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "possessed_cultist.glb",
+      "name": "Possessed Cultist",
+      "archetype": "cultist",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "forest_werewolf.glb",
+      "name": "Forest Werewolf",
+      "archetype": "beast",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "ward_abomination.glb",
+      "name": "Ward Abomination",
+      "archetype": "abomination",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "cemetery_guardian.glb",
+      "name": "Cemetery Guardian",
+      "archetype": "armored",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "pale_bride_apparition.glb",
+      "name": "Pale Bride Apparition",
+      "archetype": "bride",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "rotting_villager.glb",
+      "name": "Rotting Villager",
+      "archetype": "ragged",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "flayed_horror.glb",
+      "name": "Flayed Horror",
+      "archetype": "horror",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "cursed_nun.glb",
+      "name": "Cursed Nun",
+      "archetype": "nun",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "crimson_count.glb",
+      "name": "Crimson Count",
+      "archetype": "aristocrat",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "crypt_gargoyle.glb",
+      "name": "Crypt Gargoyle",
+      "archetype": "gargoyle",
+      "rigged": false,
+      "animated": false
+    },
+    {
+      "file": "tunnel_arachnid.glb",
+      "name": "Tunnel Arachnid",
+      "archetype": "spider",
+      "rigged": false,
+      "animated": false
+    }
+  ]
+}

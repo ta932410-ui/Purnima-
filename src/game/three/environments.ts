@@ -559,15 +559,35 @@ export function buildChapterEnvironment(
   const disturbProps: THREE.Object3D[] = [];
   const mistLayers: THREE.Mesh[] = [];
   const rand = seededRand(chapter.id * 9137);
-  const loc = chapter.locationId;
 
-  const densityMultiplier = quality === 'low' ? 0.6 : quality === 'medium' ? 0.85 : 1.08;
+  // 1. Dark Outer Horizon Ground Skirt (below Y=0 so the GLB ground slab at Y=0 sits cleanly on top)
+  const outerSkirt = new THREE.Mesh(
+    new THREE.PlaneGeometry(240, 240),
+    new THREE.MeshStandardMaterial({
+      map: textures.soil,
+      color: 0x161719,
+      roughness: 0.94,
+      metalness: 0.04,
+    }),
+  );
+  outerSkirt.rotation.x = -Math.PI / 2;
+  outerSkirt.position.y = -0.42;
+  outerSkirt.receiveShadow = true;
+  group.add(outerSkirt);
 
-  // 1. Sculpted Rolling Terrain & Wet Cobblestone / Muddy Pathway
-  const terrain = buildSculptedTerrain(loc, textures, theme);
-  group.add(terrain);
+  const horizonGeo = new THREE.CylinderGeometry(72, 76, 16, 36, 1, true);
+  const horizonMat = new THREE.MeshBasicMaterial({
+    color: theme.skyHex,
+    side: THREE.BackSide,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  const horizon = new THREE.Mesh(horizonGeo, horizonMat);
+  horizon.position.y = 7;
+  group.add(horizon);
 
-  // 2. Cratered Crimson Blood Moon + Secondary Cold Moon Halo (Key Art Sky Composition)
+  // 2. Cratered Crimson Blood Moon + Secondary Cold Moon Halo
   const moonMesh = new THREE.Mesh(
     new THREE.SphereGeometry(7.6, 26, 24),
     new THREE.MeshBasicMaterial({ map: textures.bloodMoon, color: theme.moonHex }),
@@ -580,7 +600,7 @@ export function buildChapterEnvironment(
     new THREE.MeshBasicMaterial({
       color: theme.moonGlowHex,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.24,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     }),
@@ -588,7 +608,6 @@ export function buildChapterEnvironment(
   moonGlow.position.copy(moonMesh.position);
   group.add(moonGlow);
 
-  // Secondary pale cold moon offset left-background as in key art
   const coldMoon = new THREE.Mesh(
     new THREE.SphereGeometry(2.6, 16, 14),
     new THREE.MeshBasicMaterial({ color: 0xcfe8ff }),
@@ -596,364 +615,37 @@ export function buildChapterEnvironment(
   coldMoon.position.set(-34, 34, -72);
   group.add(coldMoon);
 
-  // 3. Detailed 100%-3D Forest Vegetation, Skulls, Wildflowers, Boulders & Volumetric 3D Mist
-  let vegetation: VegetationHandle | null = null;
-  if (loc === 'village' || loc === 'forest' || loc === 'cabin' || loc === 'cemetery') {
-    vegetation = populateForestVegetation(
-      scene,
-      loc,
-      textures,
-      circleColliders,
-      loc === 'forest' ? 6.2 : 10.5,
-      48,
-      densityMultiplier,
-      chapter.id * 401,
-    );
-    group.add(vegetation.group);
-
-    // 3D Volumetric Mist Ellipsoids (zero 2D PlaneGeometry)
-    const mistCount = quality === 'low' ? 7 : 15;
-    for (let m = 0; m < mistCount; m++) {
-      const mx = (rand() - 0.5) * 38;
-      const mz = (rand() - 0.5) * 44;
-      const my = getTerrainHeight(mx, mz, loc) + 0.55 + rand() * 0.55;
-      const mistMat = new THREE.MeshBasicMaterial({
-        color: theme.fogHex,
-        transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-      });
-      const mist = new THREE.Mesh(new THREE.SphereGeometry(3.6, 12, 8), mistMat);
-      mist.scale.set(1.8 + rand() * 0.7, 0.22, 1.3 + rand() * 0.5);
-      mist.position.set(mx, my, mz);
-      group.add(mist);
-      mistLayers.push(mist);
-    }
-
-    // Looming 3D Gothic Haunted Mansion Overlook on distant northern hill
-    const overlook = buildDistantHauntedMansion(textures);
-    overlook.position.set(22, getTerrainHeight(22, -46, loc) + 1.5, -46);
-    overlook.rotation.y = -0.35;
-    group.add(overlook);
+  // 3. 3D Volumetric Mist Ellipsoids drifting above Y=0 ground
+  const mistCount = quality === 'low' ? 6 : 14;
+  for (let m = 0; m < mistCount; m++) {
+    const mx = (rand() - 0.5) * 38;
+    const mz = (rand() - 0.5) * 42;
+    const my = 0.45 + rand() * 0.55;
+    const mistMat = new THREE.MeshBasicMaterial({
+      color: theme.fogHex,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    });
+    const mist = new THREE.Mesh(new THREE.SphereGeometry(3.5, 10, 8), mistMat);
+    mist.scale.set(1.8 + rand() * 0.7, 0.22, 1.3 + rand() * 0.5);
+    mist.position.set(mx, my, mz);
+    group.add(mist);
+    mistLayers.push(mist);
   }
 
-  // 4. Location-Specific 3D Architecture Seated on Terrain Height
-  if (loc === 'village') {
-    const houseCoords = [
-      [-13, 10, 6, 4.2, 7],
-      [13, 8, 6.5, 4.4, 7.5],
-      [-14, -8, 7, 4.5, 8],
-      [14, -10, 6.2, 4.0, 6.8],
-    ];
-    houseCoords.forEach(([x, z, w, h, d], idx) => {
-      const hMesh = buildHouseOrCabin(w, h, d, textures, 0x6e523e, 0x2a1d17, idx % 2 === 0);
-      hMesh.position.set(x, getTerrainHeight(x, z, loc) - 0.15, z);
-      hMesh.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
-      group.add(hMesh);
-      addBoxCollider(boxColliders, x, z, d, w);
-    });
-
-    // Wrought-Iron Cemetery Gate & Stone Cross Pillars flanking central path
-    const gateZ = -12;
-    const gate = buildWroughtIronGate(textures, 7.2);
-    gate.position.set(Math.sin(gateZ * 0.12) * 1.4, getTerrainHeight(0, gateZ, loc) - 0.08, gateZ);
-    group.add(gate);
-    circleColliders.push({ x: gate.position.x - 5.4, z: gateZ, radius: 0.65 });
-    circleColliders.push({ x: gate.position.x + 5.4, z: gateZ, radius: 0.65 });
-
-    const wellY = getTerrainHeight(7.5, 5, loc);
-    const well = buildStoneWell(textures);
-    well.position.set(7.5, wellY, 5);
-    group.add(well);
-    circleColliders.push({ x: 7.5, z: 5, radius: 1.45 });
-    disturbProps.push(well);
-
-    const carY = getTerrainHeight(-6.5, -2, loc);
-    const car = buildAbandonedCar(textures);
-    car.position.set(-6.5, carY, -2);
-    car.rotation.y = 0.45;
-    group.add(car);
-    circleColliders.push({ x: -6.5, z: -2, radius: 2.15 });
-
-    for (let f = -18; f <= 18; f += 5.2) {
-      if (Math.abs(f) < 4.5) continue;
-      const fence = buildBrokenFenceSegment(textures, rand);
-      fence.position.set(f, getTerrainHeight(f, -24.5, loc), -24.5);
-      group.add(fence);
-      addBoxCollider(boxColliders, f, -24.5, 4.6, 0.5);
-    }
-    for (const [fx, fz, rotY] of [[-5.6, 13, 1.48], [5.8, -11, -1.52], [-5.8, -15, 1.62]]) {
-      const sideFence = buildBrokenFenceSegment(textures, rand);
-      sideFence.position.set(fx, getTerrainHeight(fx, fz, loc), fz);
-      sideFence.rotation.y = rotY;
-      group.add(sideFence);
-      addBoxCollider(boxColliders, fx, fz, 0.65, 4.4);
-    }
-
-    for (const [lx, lz] of [[-4.5, 16], [4.5, 2], [-4.5, -14]]) {
-      const ly = getTerrainHeight(lx, lz, loc);
-      const lamp = buildStreetLamp(flickerLights, lanternPivots, lx, ly, lz, theme.keyHex);
-      group.add(lamp);
-      group.add(flickerLights[flickerLights.length - 1]);
-      circleColliders.push({ x: lx, z: lz, radius: 0.35 });
-    }
-  } else if (loc === 'forest') {
-    const creek = new THREE.Mesh(
-      new THREE.BoxGeometry(90, 0.08, 5.4),
-      new THREE.MeshPhysicalMaterial({ color: 0x07131e, roughness: 0.06, metalness: 0.55, clearcoat: 1.0 }),
-    );
-    creek.position.set(0, -0.2, -6);
-    group.add(creek);
-
-    const bridge = new THREE.Group();
-    const deck = new THREE.Mesh(
-      new THREE.BoxGeometry(5.2, 0.25, 6.4),
-      new THREE.MeshStandardMaterial({
-        map: textures.woodPlank,
-        normalMap: textures.woodNormal,
-        color: 0x5c3e28,
-        roughness: 0.88,
-      }),
-    );
-    deck.position.y = 0.2;
-    bridge.add(deck);
-    for (const rx of [-2.4, 2.4]) {
-      const rail = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 0.9, 6.4),
-        new THREE.MeshStandardMaterial({ map: textures.bark, normalMap: textures.barkNormal, color: 0x3b281c }),
-      );
-      rail.position.set(rx, 0.7, 0);
-      bridge.add(rail);
-      addBoxCollider(boxColliders, rx, -6, 0.35, 6.4);
-    }
-    bridge.position.set(0, 0, -6);
-    group.add(bridge);
-
-    const shrineY = getTerrainHeight(-4.5, -12, loc);
-    const shrine = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.65, 0.85, 2.6, 6),
-      new THREE.MeshStandardMaterial({ map: textures.runeStone, roughness: 0.7 }),
-    );
-    shrine.position.set(-4.5, shrineY + 1.3, -12);
-    group.add(shrine);
-    circleColliders.push({ x: -4.5, z: -12, radius: 0.95 });
-    disturbProps.push(shrine);
-  } else if (loc === 'cabin') {
-    const cabinWallMat = new THREE.MeshStandardMaterial({
-      map: textures.woodPlank,
-      normalMap: textures.woodNormal,
-      color: 0x4b3121,
-      roughness: 0.88,
-    });
-    const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.2, 13), cabinWallMat);
-    leftW.position.set(-7, 2.1, 0);
-    const rightW = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.2, 13), cabinWallMat);
-    rightW.position.set(7, 2.1, 0);
-    const backL = new THREE.Mesh(new THREE.BoxGeometry(5, 4.2, 0.4), cabinWallMat);
-    backL.position.set(-4.5, 2.1, -6.5);
-    const backR = new THREE.Mesh(new THREE.BoxGeometry(5, 4.2, 0.4), cabinWallMat);
-    backR.position.set(4.5, 2.1, -6.5);
-    group.add(leftW, rightW, backL, backR);
-    addBoxCollider(boxColliders, -7, 0, 0.6, 13);
-    addBoxCollider(boxColliders, 7, 0, 0.6, 13);
-    addBoxCollider(boxColliders, -4.5, -6.5, 5, 0.6);
-    addBoxCollider(boxColliders, 4.5, -6.5, 5, 0.6);
-
-    const hearth = new THREE.Mesh(
-      new THREE.BoxGeometry(2.8, 2.6, 1.4),
-      new THREE.MeshStandardMaterial({ map: textures.cobble, normalMap: textures.cobbleNormal, color: 0x4b4e54, roughness: 0.92 }),
-    );
-    hearth.position.set(-5.2, 1.3, 0);
-    group.add(hearth);
-    addBoxCollider(boxColliders, -5.2, 0, 2.8, 1.4);
-
-    const fireLight = new THREE.PointLight(0xff6b2b, 4.8, 16, 1.5);
-    fireLight.position.set(-4.2, 0.9, 0);
-    group.add(fireLight);
-    flickerLights.push(fireLight);
-
-    const table = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 0.9, 1.5),
-      new THREE.MeshStandardMaterial({ map: textures.woodPlank, normalMap: textures.woodNormal, color: 0x3b2416, roughness: 0.78 }),
-    );
-    table.position.set(2, 0.45, 0);
-    group.add(table);
-    addBoxCollider(boxColliders, 2, 0, 2.6, 1.5);
-    disturbProps.push(table);
-  } else if (loc === 'mansion') {
-    const wallMat = new THREE.MeshStandardMaterial({
-      map: textures.woodPlank,
-      normalMap: textures.woodNormal,
-      color: 0x2c1813,
-      roughness: 0.85,
-    });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.8, roughness: 0.3 });
-    for (const sx of [-10, 10]) {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.2, 54), wallMat);
-      wall.position.set(sx, 3.1, 0);
-      group.add(wall);
-      addBoxCollider(boxColliders, sx, 0, 0.8, 54);
-    }
-
-    for (let z = -16; z <= 16; z += 8) {
-      for (const sx of [-5.2, 5.2]) {
-        const pillar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.42, 0.48, 6.0, 10),
-          new THREE.MeshStandardMaterial({ map: textures.cobble, normalMap: textures.cobbleNormal, color: 0x3f2e28, roughness: 0.7 }),
-        );
-        pillar.position.set(sx, 3.0, z);
-        pillar.castShadow = true;
-        group.add(pillar);
-        circleColliders.push({ x: sx, z, radius: 0.55 });
-      }
-      // Sculpted 3D Gothic Wall Frame & Relief Crest + Sconce (no 2D PlaneGeometry portrait)
-      const relief = new THREE.Group();
-      const frameBox = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.5, 1.9), brassMat);
-      const innerPanel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.1, 1.5), wallMat);
-      const crestOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), brassMat);
-      crestOrb.position.x = 0.14;
-      relief.add(frameBox, innerPanel, crestOrb);
-      relief.position.set(-9.6, 2.8, z);
-      group.add(relief);
-      disturbProps.push(relief);
-    }
-
-    const chandLight = new THREE.PointLight(0xffaa44, 4.2, 22, 1.4);
-    chandLight.position.set(0, 5.2, 0);
-    group.add(chandLight);
-    flickerLights.push(chandLight);
-  } else if (loc === 'hospital') {
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x3b4d4b, roughness: 0.72 });
-    for (const sx of [-10, 10]) {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.0, 54), wallMat);
-      wall.position.set(sx, 2.5, 0);
-      group.add(wall);
-      addBoxCollider(boxColliders, sx, 0, 0.8, 54);
-    }
-
-    const bedMat = new THREE.MeshStandardMaterial({ map: textures.rustMetal, color: 0x6b7280, metalness: 0.65, roughness: 0.4 });
-    const sheetMat = new THREE.MeshStandardMaterial({ color: 0xb8c2bf, roughness: 0.9 });
-
-    for (let z = -14; z <= 14; z += 7) {
-      for (const sx of [-6.8, 6.8]) {
-        const bed = new THREE.Group();
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.65, 1.3), bedMat);
-        frame.position.y = 0.33;
-        const mattress = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 1.15), sheetMat);
-        mattress.position.y = 0.76;
-        bed.add(frame, mattress);
-        bed.position.set(sx, 0, z);
-        group.add(bed);
-        addBoxCollider(boxColliders, sx, z, 2.4, 1.3);
-        disturbProps.push(bed);
-      }
-
-      const fluoro = new THREE.PointLight(0x5eead4, 2.8, 16, 1.6);
-      fluoro.position.set(0, 4.4, z);
-      group.add(fluoro);
-      flickerLights.push(fluoro);
-    }
-
-    // 3D Crimson Ichor Puddle & Fallen Surgical IV Stand
-    const puddle = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.45, 1.65, 0.015, 16),
-      new THREE.MeshPhysicalMaterial({ color: 0x7f1d1d, roughness: 0.14, metalness: 0.2, clearcoat: 0.9 }),
-    );
-    puddle.position.set(0, 0.02, -2);
-    const ivPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.9, 8), bedMat);
-    ivPole.position.set(0.9, 0.25, -2);
-    ivPole.rotation.z = 1.38;
-    group.add(puddle, ivPole);
-    disturbProps.push(ivPole);
-  } else if (loc === 'cemetery') {
-    for (let row = -16; row <= 16; row += 5.5) {
-      for (const gx of [-11, -7, 7, 11]) {
-        const gy = getTerrainHeight(gx, row, loc);
-        const grave = buildGraveMarker(textures, Math.abs(Math.round(row + gx)));
-        grave.position.set(gx, gy, row);
-        group.add(grave);
-        circleColliders.push({ x: gx, z: row, radius: 0.65 });
-        disturbProps.push(grave);
-      }
-    }
-
-    const gate = buildWroughtIronGate(textures, 7.6);
-    gate.position.set(0, getTerrainHeight(0, 12, loc) - 0.06, 12);
-    group.add(gate);
-
-    const ironMat = new THREE.MeshStandardMaterial({ map: textures.rustMetal, color: 0x22262b, metalness: 0.7, roughness: 0.45 });
-    for (const sx of [-16, 16]) {
-      const fence = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.2, 54), ironMat);
-      fence.position.set(sx, getTerrainHeight(sx, 0, loc) + 1.1, 0);
-      group.add(fence);
-      addBoxCollider(boxColliders, sx, 0, 0.5, 54);
-    }
-  } else {
-    const cryptMat = new THREE.MeshStandardMaterial({
-      map: textures.cobble,
-      normalMap: textures.cobbleNormal,
-      color: 0x2c2832,
-      roughness: 0.88,
-    });
-    for (const sx of [-14, 14]) {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7.0, 56), cryptMat);
-      wall.position.set(sx, 3.5, 0);
-      group.add(wall);
-      addBoxCollider(boxColliders, sx, 0, 1.0, 56);
-    }
-
-    // 3D Raised Ritual Altar Dais & Glowing Inlaid Sigil Bars
-    const dais = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.9, 0.24, 24), cryptMat);
-    dais.position.set(0, 0.12, -4);
-    group.add(dais);
-    const sigilMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xdc2626, emissiveIntensity: 1.8 });
-    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.09, 6, 36), sigilMat);
-    outerRing.rotation.x = Math.PI / 2;
-    outerRing.position.set(0, 0.26, -4);
-    group.add(outerRing);
-    for (let s = 0; s < 5; s++) {
-      const a1 = (s / 5) * Math.PI * 2;
-      const a2 = ((s + 2) / 5) * Math.PI * 2;
-      const x1 = Math.cos(a1) * 5.4;
-      const z1 = -4 + Math.sin(a1) * 5.4;
-      const x2 = Math.cos(a2) * 5.4;
-      const z2 = -4 + Math.sin(a2) * 5.4;
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, len), sigilMat);
-      bar.position.set((x1 + x2) * 0.5, 0.27, (z1 + z2) * 0.5);
-      bar.rotation.y = Math.atan2(x2 - x1, z2 - z1);
-      group.add(bar);
-    }
-
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const px = Math.cos(a) * 8.5;
-      const pz = -4 + Math.sin(a) * 8.5;
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 5.8, 8), cryptMat);
-      pillar.position.set(px, 2.9, pz);
-      pillar.castShadow = true;
-      group.add(pillar);
-      circleColliders.push({ x: px, z: pz, radius: 0.75 });
-
-      const flame = new THREE.Mesh(
-        new THREE.ConeGeometry(0.26, 0.65, 6),
-        new THREE.MeshBasicMaterial({ color: theme.accent }),
-      );
-      flame.position.set(px, 6.1, pz);
-      group.add(flame);
-
-      const tLight = new THREE.PointLight(theme.keyHex, 3.0, 18, 1.5);
-      tLight.position.set(px, 6.0, pz);
-      group.add(tLight);
-      flickerLights.push(tLight);
-    }
+  // 4. Atmospheric Moonlight Accent Lanterns along main trail (non-intrusive lighting)
+  for (const [lx, lz] of [[-4.8, 16], [4.8, 2], [-4.8, -14]]) {
+    const lamp = buildStreetLamp(flickerLights, lanternPivots, lx, 0, lz, theme.keyHex);
+    group.add(lamp);
+    group.add(flickerLights[flickerLights.length - 1]);
+    circleColliders.push({ x: lx, z: lz, radius: 0.35 });
   }
 
-  // 5. Hiding Spots
-  for (const [hx, hz] of [[-5.5, 9], [5.5, -9]]) {
-    const hy = getTerrainHeight(hx, hz, loc);
+  // 5. Hiding Wardrobes (placed clear of GLB building footprints)
+  for (const [hx, hz] of [[-6.8, 12], [6.8, -10]]) {
     const hideSpot = buildHidingWardrobe(textures);
-    hideSpot.position.set(hx, hy, hz);
+    hideSpot.position.set(hx, 0, hz);
     group.add(hideSpot);
     circleColliders.push({ x: hx, z: hz, radius: 0.75 });
     interactives.push({
@@ -967,9 +659,8 @@ export function buildChapterEnvironment(
     });
   }
 
-  // 6. Genuine 3D Collectibles Seated on Terrain Height
+  // 6. Genuine 3D Collectibles Seated on Y=0 GLB Ground
   chapter.collectibles.forEach((col) => {
-    const cy = getTerrainHeight(col.x, col.z, loc);
     const node = new THREE.Group();
     const ped = new THREE.Mesh(
       new THREE.CylinderGeometry(0.28, 0.36, 0.45, 8),
@@ -986,7 +677,7 @@ export function buildChapterEnvironment(
     glowLight.position.y = 1.1;
     node.add(glowLight);
 
-    node.position.set(col.x, cy, col.z);
+    node.position.set(col.x, 0, col.z);
     group.add(node);
 
     interactives.push({
@@ -995,7 +686,7 @@ export function buildChapterEnvironment(
       label: `Pick up ${col.name}`,
       x: col.x,
       z: col.z,
-      radius: 2.3,
+      radius: 2.4,
       mesh: node,
       payload: col,
     });
@@ -1005,7 +696,6 @@ export function buildChapterEnvironment(
   chapter.documents.forEach((doc, idx) => {
     const dx = idx === 0 ? -3.4 : 3.4;
     const dz = 16 - idx * 14;
-    const dy = getTerrainHeight(dx, dz, loc);
     const scrollGroup = new THREE.Group();
     const crate = new THREE.Mesh(
       new THREE.BoxGeometry(0.8, 0.7, 0.8),
@@ -1018,7 +708,7 @@ export function buildChapterEnvironment(
     scroll3D.position.y = 1.06;
     scrollGroup.add(scroll3D);
 
-    scrollGroup.position.set(dx, dy, dz);
+    scrollGroup.position.set(dx, 0, dz);
     group.add(scrollGroup);
     circleColliders.push({ x: dx, z: dz, radius: 0.55 });
 
@@ -1034,16 +724,15 @@ export function buildChapterEnvironment(
     });
   });
 
-  // 8. Ghost Hunting UV Paranormal Evidence Trace Nodes (3 per chapter)
+  // 8. Ghost Hunting UV Paranormal Evidence Trace Nodes (3 per chapter, clear of buildings/mausoleum)
   const evidenceCoords: Array<[number, number, string]> = [
-    [-2.8, 8.5, 'UV Ectoplasm Footprint'],
-    [2.6, -3.5, 'Spectral Cold-Spot Residue'],
-    [-2.4, -14.5, 'Cursed Handprint Trace'],
+    [-3.2, 8.5, 'UV Ectoplasm Footprint'],
+    [3.6, -3.5, 'Spectral Cold-Spot Residue'],
+    [-6.4, -14.5, 'Cursed Handprint Trace'],
   ];
   evidenceCoords.forEach(([ex, ez, label], idx) => {
-    const ey = getTerrainHeight(ex, ez, loc);
     const evMesh = buildEvidenceTraceNode();
-    evMesh.position.set(ex, ey, ez);
+    evMesh.position.set(ex, 0, ez);
     group.add(evMesh);
     interactives.push({
       id: `evidence_${chapter.id}_${idx}`,
@@ -1061,7 +750,6 @@ export function buildChapterEnvironment(
   // 9. Puzzle Terminal Pedestal
   const puzzleX = 3.2;
   const puzzleZ = chapter.exitPosition.z + 3.8;
-  const puzzleY = getTerrainHeight(puzzleX, puzzleZ, loc);
   const terminal = new THREE.Group();
   const plinth = new THREE.Mesh(
     new THREE.BoxGeometry(0.9, 1.4, 0.9),
@@ -1075,7 +763,7 @@ export function buildChapterEnvironment(
   );
   sigilRing.position.y = 1.72;
   terminal.add(sigilRing);
-  terminal.position.set(puzzleX, puzzleY, puzzleZ);
+  terminal.position.set(puzzleX, 0, puzzleZ);
   group.add(terminal);
   circleColliders.push({ x: puzzleX, z: puzzleZ, radius: 0.68 });
 
@@ -1091,11 +779,10 @@ export function buildChapterEnvironment(
   });
 
   // 10. Dramatic 3D Supernatural Exit Portal
-  const portalY = getTerrainHeight(chapter.exitPosition.x, chapter.exitPosition.z, loc);
   const portal = buildSupernaturalPortal(
     textures,
     chapter.exitPosition.x,
-    portalY,
+    0,
     chapter.exitPosition.z,
     circleColliders,
   );
@@ -1124,7 +811,7 @@ export function buildChapterEnvironment(
     moonMesh,
     moonGlow,
     portal,
-    vegetation,
+    vegetation: null,
     exitUnlocked: false,
   };
 }
